@@ -1,0 +1,58 @@
+go run ./tools/costbench
+# base: exact value of ' (213 + 225 bits), reps 5, self-check false
+# T=2^16: k=150, input 31901 + 33663 bits
+Pow(3)             T=2^16 branch      174µs [173µs, 198µs]  main    5.365ms [5.348ms, 5.406ms]  main/branch  30.83
+Pow(5)             T=2^16 branch      432µs [419µs, 785µs]  main   13.254ms [13.21ms, 13.406ms]  main/branch  30.69
+Pow(7)             T=2^16 branch      805µs [797µs, 837µs]  main   29.888ms [29.75ms, 30.011ms]  main/branch  37.15
+Mul by 1/1000      T=2^16 branch        5µs [4µs, 13µs]  main      584µs [570µs, 606µs]  main/branch 109.49
+x.Mul(x) same ptr  T=2^16 branch       49µs [47µs, 56µs]  main       47µs [47µs, 49µs]  main/branch   0.96
+x.Mul(y) equal     T=2^16 branch       48µs [47µs, 49µs]  main    2.172ms [2.16ms, 2.184ms]  main/branch  45.13
+# T=2^17: k=300, input 63801 + 67326 bits
+Pow(3)             T=2^17 branch      529µs [525µs, 567µs]  main   23.655ms [20.328ms, 28.666ms]  main/branch  44.75
+Pow(5)             T=2^17 branch    1.304ms [1.298ms, 3.491ms]  main   52.166ms [51.553ms, 56.902ms]  main/branch  40.01
+Pow(7)             T=2^17 branch     2.41ms [2.408ms, 2.435ms]  main  116.165ms [115.844ms, 116.803ms]  main/branch  48.21
+Mul by 1/1000      T=2^17 branch        8µs [7µs, 12µs]  main    2.131ms [2.083ms, 2.175ms]  main/branch 259.59
+x.Mul(x) same ptr  T=2^17 branch      142µs [141µs, 148µs]  main      141µs [141µs, 142µs]  main/branch   0.99
+x.Mul(y) equal     T=2^17 branch      142µs [142µs, 146µs]  main    8.213ms [8.164ms, 9.702ms]  main/branch  57.82
+# T=2^18: k=600, input 127602 + 134651 bits
+Pow(3)             T=2^18 branch    1.619ms [1.609ms, 2.174ms]  main   80.625ms [78.834ms, 83.133ms]  main/branch  49.81
+Pow(5)             T=2^18 branch    3.903ms [3.866ms, 5.232ms]  main  213.914ms [203.483ms, 238.579ms]  main/branch  54.81
+Pow(7)             T=2^18 branch    7.605ms [7.363ms, 10.258ms]  main  487.194ms [460.995ms, 527.35ms]  main/branch  64.06
+Mul by 1/1000      T=2^18 branch       89µs [14µs, 117µs]  main    8.739ms [8.157ms, 10.917ms]  main/branch  98.19
+x.Mul(x) same ptr  T=2^18 branch      429µs [427µs, 460µs]  main      487µs [437µs, 538µs]  main/branch   1.13
+x.Mul(y) equal     T=2^18 branch      434µs [429µs, 543µs]  main   31.338ms [31.315ms, 32.771ms]  main/branch  72.23
+Pow(999)           T=2^16 branch  3.366201s [2.093063s, 5.425448s]
+Pow(999)           T=2^16 main did not finish in 1m0s (more than 18x the branch)
+bound ok: at 2^18 bits Pow, Mul by 1/1000 and the equal-value square are at least 2x faster than main
+go run ./tools/costbench -self-check
+# base: exact value of ' (213 + 225 bits), reps 5, self-check true
+# T=2^16: k=150, input 31901 + 33663 bits
+Pow(3)             T=2^16 branch    5.785ms [5.724ms, 8.791ms]  main    5.663ms [5.594ms, 13.886ms]  main/branch   0.98
+Pow(5)             T=2^16 branch   14.387ms [13.923ms, 15.601ms]  main   14.194ms [13.881ms, 14.246ms]  main/branch   0.99
+Pow(7)             T=2^16 branch   31.767ms [31.138ms, 32.018ms]  main   31.202ms [31.112ms, 31.623ms]  main/branch   0.98
+Mul by 1/1000      T=2^16 branch      597µs [585µs, 625µs]  main      580µs [578µs, 588µs]  main/branch   0.97
+x.Mul(x) same ptr  T=2^16 branch       51µs [49µs, 51µs]  main       49µs [49µs, 49µs]  main/branch   0.96
+x.Mul(y) equal     T=2^16 branch    2.273ms [2.257ms, 2.302ms]  main    2.276ms [2.258ms, 2.278ms]  main/branch   1.00
+# T=2^17: k=300, input 63801 + 67326 bits
+Pow(3)             T=2^17 branch   21.296ms [21.224ms, 21.674ms]  main   21.173ms [21.152ms, 21.313ms]  main/branch   0.99
+Pow(5)             T=2^17 branch   54.249ms [54.1ms, 54.416ms]  main   55.991ms [53.01ms, 58.413ms]  main/branch   1.03
+Pow(7)             T=2^17 branch  122.181ms [118.702ms, 132.517ms]  main  123.424ms [121.42ms, 133.615ms]  main/branch   1.01
+Mul by 1/1000      T=2^17 branch     2.21ms [2.192ms, 3.134ms]  main    2.184ms [2.184ms, 2.219ms]  main/branch   0.99
+x.Mul(x) same ptr  T=2^17 branch      150µs [149µs, 158µs]  main      148µs [148µs, 149µs]  main/branch   0.98
+x.Mul(y) equal     T=2^17 branch    8.671ms [8.471ms, 8.832ms]  main    8.597ms [8.525ms, 9.311ms]  main/branch   0.99
+# T=2^18: k=600, input 127602 + 134651 bits
+Pow(3)             T=2^18 branch   82.632ms [81.717ms, 84.851ms]  main    80.57ms [79.997ms, 86.174ms]  main/branch   0.98
+Pow(5)             T=2^18 branch  240.766ms [239.678ms, 434.46ms]  main   261.06ms [222.19ms, 561.894ms]  main/branch   1.08
+Pow(7)             T=2^18 branch  545.912ms [522.377ms, 1.149321s]  main  485.009ms [476.367ms, 509.332ms]  main/branch   0.89
+Mul by 1/1000      T=2^18 branch    8.502ms [8.295ms, 9.813ms]  main     8.31ms [8.263ms, 8.376ms]  main/branch   0.98
+x.Mul(x) same ptr  T=2^18 branch      446µs [445µs, 5.211ms]  main      445µs [445µs, 445µs]  main/branch   1.00
+x.Mul(y) equal     T=2^18 branch   62.325ms [36.512ms, 74.26ms]  main   32.825ms [32.783ms, 34.886ms]  main/branch   0.53
+BOUND FAILED: Pow(3) at 2^18 bits is only 0.98x faster than main
+BOUND FAILED: Pow(5) at 2^18 bits is only 1.08x faster than main
+BOUND FAILED: Pow(7) at 2^18 bits is only 0.89x faster than main
+BOUND FAILED: Mul by 1/1000 at 2^18 bits is only 0.98x faster than main
+BOUND FAILED: x.Mul(y) equal at 2^18 bits is only 0.53x faster than main
+self-check ok: main does not meet the bound
+real 97.39
+user 70.81
+sys 0.97

@@ -1,0 +1,274 @@
+# Plan 019, 3c: validación ABBA, 10 corridas por lado (2026-11-29)
+# go1.27.2 darwin/arm64, Apple M4 Pro; scripts/bench-abba.sh <main> 10 <salida>
+# carga media al empezar: 3.5
+
+goos: darwin
+goarch: arm64
+pkg: github.com/gofhir/ucum/v4/internal/decimal
+cpu: Apple M4 Pro
+                            │    main.txt    │              branch.txt               │
+                            │     sec/op     │    sec/op      vs base                │
+Small/DivSelf-12                93.67n ± 17%   97.66n ± 101%        ~ (p=0.190 n=10)
+Small/DivTwin-12                96.09n ± 15%   96.35n ±  74%        ~ (p=0.542 n=10)
+Small/PowNeg3-12                331.4n ± 22%   109.4n ±  27%  -66.99% (p=0.000 n=10)
+Small/PowInt100-12              575.4n ±  9%   143.2n ±  99%  -75.12% (p=0.000 n=10)
+Small/Mul-12                    83.28n ±  3%   91.84n ± 163%        ~ (p=0.280 n=10)
+Small/MulInt-12                 105.0n ±  6%   109.3n ±  33%        ~ (p=0.123 n=10)
+Small/Pow3-12                   218.9n ±  7%   107.0n ±  35%  -51.13% (p=0.002 n=10)
+Small/Pow24-12                  649.2n ± 19%   133.9n ± 109%  -79.37% (p=0.000 n=10)
+Small/MulCross-12               90.03n ±  9%   91.59n ±  64%        ~ (p=0.393 n=10)
+Small/MulSelf-12                36.10n ± 44%   38.08n ±  16%        ~ (p=0.315 n=10)
+Small/MulTwin-12                83.61n ±  8%   87.16n ±  68%        ~ (p=0.089 n=10)
+Small/Div-12                    81.91n ± 24%   81.41n ±  62%        ~ (p=0.739 n=10)
+Big/MulMilli/bits=16384-12     52.783µ ±  3%   2.317µ ±  59%  -95.61% (p=0.000 n=10)
+Big/DivMilli/bits=16384-12     50.550µ ±  2%   1.656µ ±  48%  -96.72% (p=0.000 n=10)
+Big/Pow7/bits=16384-12         75.681µ ±  3%   4.416µ ±  50%  -94.16% (p=0.000 n=10)
+Big/PowNeg7/bits=16384-12     125.568µ ±  2%   4.363µ ±  52%  -96.53% (p=0.000 n=10)
+Big/MulSelf/bits=16384-12       5.760µ ± 15%   5.661µ ±  67%        ~ (p=0.481 n=10)
+Big/MulTwin/bits=16384-12     169.303µ ±  6%   5.704µ ±  52%  -96.63% (p=0.000 n=10)
+Big/MulMilli/bits=65536-12    598.657µ ±  3%   8.546µ ±  35%  -98.57% (p=0.000 n=10)
+Big/DivMilli/bits=65536-12    589.569µ ±  2%   5.644µ ±  50%  -99.04% (p=0.000 n=10)
+Big/Pow7/bits=65536-12         796.68µ ±  3%   43.43µ ±  54%  -94.55% (p=0.000 n=10)
+Big/PowNeg7/bits=65536-12     1410.13µ ±  8%   43.42µ ±  32%  -96.92% (p=0.000 n=10)
+Big/MulSelf/bits=65536-12       52.59µ ±  4%   53.25µ ±  28%        ~ (p=0.481 n=10)
+Big/MulTwin/bits=65536-12     2303.02µ ±  3%   51.78µ ±  29%  -97.75% (p=0.000 n=10)
+Big/MulMilli/bits=262144-12   8467.57µ ±  5%   20.51µ ±  13%  -99.76% (p=0.000 n=10)
+Big/DivMilli/bits=262144-12   8416.23µ ±  5%   19.46µ ±  42%  -99.77% (p=0.000 n=10)
+Big/Pow7/bits=262144-12       10845.1µ ±  7%   400.8µ ±  14%  -96.30% (p=0.000 n=10)
+Big/PowNeg7/bits=262144-12    19208.9µ ±  5%   399.6µ ±  20%  -97.92% (p=0.000 n=10)
+Big/MulSelf/bits=262144-12      461.7µ ± 12%   476.0µ ±  16%        ~ (p=0.247 n=10)
+Big/MulTwin/bits=262144-12    33168.9µ ± 21%   475.5µ ±  21%  -98.57% (p=0.000 n=10)
+geomean                         21.72µ         2.642µ         -87.84%
+
+                            │   main.txt    │               branch.txt               │
+                            │     B/op      │     B/op      vs base                  │
+Small/DivSelf-12                 184.0 ± 0%     184.0 ± 0%        ~ (p=1.000 n=10) ¹
+Small/DivTwin-12                 184.0 ± 0%     184.0 ± 0%        ~ (p=1.000 n=10) ¹
+Small/PowNeg3-12                 808.0 ± 0%     280.0 ± 0%  -65.35% (p=0.000 n=10)
+Small/PowInt100-12              1912.0 ± 0%     200.0 ± 0%  -89.54% (p=0.000 n=10)
+Small/Mul-12                     184.0 ± 0%     184.0 ± 0%        ~ (p=1.000 n=10) ¹
+Small/MulInt-12                  216.0 ± 0%     216.0 ± 0%        ~ (p=1.000 n=10) ¹
+Small/Pow3-12                    608.0 ± 0%     280.0 ± 0%  -53.95% (p=0.000 n=10)
+Small/Pow24-12                  1360.0 ± 0%     280.0 ± 0%  -79.41% (p=0.000 n=10)
+Small/MulCross-12                184.0 ± 0%     184.0 ± 0%        ~ (p=1.000 n=10) ¹
+Small/MulSelf-12                 160.0 ± 0%     160.0 ± 0%        ~ (p=1.000 n=10) ¹
+Small/MulTwin-12                 184.0 ± 0%     184.0 ± 0%        ~ (p=1.000 n=10) ¹
+Small/Div-12                     184.0 ± 0%     184.0 ± 0%        ~ (p=1.000 n=10) ¹
+Big/MulMilli/bits=16384-12     6.820Ki ± 0%   8.062Ki ± 0%  +18.21% (p=0.000 n=10)
+Big/DivMilli/bits=16384-12     6.820Ki ± 0%   6.867Ki ± 0%   +0.69% (p=0.000 n=10)
+Big/Pow7/bits=16384-12        12.954Ki ± 0%   5.995Ki ± 0%  -53.72% (p=0.000 n=10)
+Big/PowNeg7/bits=16384-12     19.799Ki ± 0%   5.995Ki ± 0%  -69.72% (p=0.000 n=10)
+Big/MulSelf/bits=16384-12      4.564Ki ± 0%   4.564Ki ± 0%        ~ (p=1.000 n=10)
+Big/MulTwin/bits=16384-12     13.577Ki ± 0%   4.581Ki ± 0%  -66.26% (p=0.000 n=10)
+Big/MulMilli/bits=65536-12     28.57Ki ± 0%   33.44Ki ± 0%  +17.04% (p=0.000 n=10)
+Big/DivMilli/bits=65536-12     28.57Ki ± 0%   28.62Ki ± 0%   +0.16% (p=0.000 n=10)
+Big/Pow7/bits=65536-12         50.96Ki ± 0%   24.85Ki ± 0%  -51.23% (p=0.000 n=10)
+Big/PowNeg7/bits=65536-12      79.62Ki ± 0%   24.86Ki ± 0%  -68.78% (p=0.000 n=10)
+Big/MulSelf/bits=65536-12      18.58Ki ± 0%   18.58Ki ± 0%        ~ (p=0.611 n=10)
+Big/MulTwin/bits=65536-12      55.62Ki ± 0%   18.60Ki ± 0%  -66.56% (p=0.000 n=10)
+Big/MulMilli/bits=262144-12    108.1Ki ± 0%   108.1Ki ± 0%   +0.04% (p=0.000 n=10)
+Big/DivMilli/bits=262144-12    108.1Ki ± 0%   108.1Ki ± 0%   +0.04% (p=0.000 n=10)
+Big/Pow7/bits=262144-12       193.03Ki ± 0%   90.91Ki ± 0%  -52.90% (p=0.000 n=10)
+Big/PowNeg7/bits=262144-12    300.08Ki ± 1%   90.90Ki ± 0%  -69.71% (p=0.000 n=10)
+Big/MulSelf/bits=262144-12     80.14Ki ± 0%   80.16Ki ± 0%        ~ (p=0.290 n=10)
+Big/MulTwin/bits=262144-12    241.61Ki ± 1%   80.23Ki ± 0%  -66.79% (p=0.000 n=10)
+geomean                        5.680Ki        3.513Ki       -38.16%
+¹ all samples are equal
+
+                            │  main.txt   │               branch.txt               │
+                            │  allocs/op  │  allocs/op   vs base                   │
+Small/DivSelf-12               6.000 ± 0%    6.000 ± 0%         ~ (p=1.000 n=10) ¹
+Small/DivTwin-12               6.000 ± 0%    6.000 ± 0%         ~ (p=1.000 n=10) ¹
+Small/PowNeg3-12              26.000 ± 0%    8.000 ± 0%   -69.23% (p=0.000 n=10)
+Small/PowInt100-12            43.000 ± 0%    8.000 ± 0%   -81.40% (p=0.000 n=10)
+Small/Mul-12                   6.000 ± 0%    6.000 ± 0%         ~ (p=1.000 n=10) ¹
+Small/MulInt-12                10.00 ± 0%    10.00 ± 0%         ~ (p=1.000 n=10) ¹
+Small/Pow3-12                 18.000 ± 0%    8.000 ± 0%   -55.56% (p=0.000 n=10)
+Small/Pow24-12                32.000 ± 0%    8.000 ± 0%   -75.00% (p=0.000 n=10)
+Small/MulCross-12              6.000 ± 0%    6.000 ± 0%         ~ (p=1.000 n=10) ¹
+Small/MulSelf-12               3.000 ± 0%    3.000 ± 0%         ~ (p=1.000 n=10) ¹
+Small/MulTwin-12               6.000 ± 0%    6.000 ± 0%         ~ (p=1.000 n=10) ¹
+Small/Div-12                   6.000 ± 0%    6.000 ± 0%         ~ (p=1.000 n=10) ¹
+Big/MulMilli/bits=16384-12     8.000 ± 0%   18.000 ± 0%  +125.00% (p=0.000 n=10)
+Big/DivMilli/bits=16384-12     8.000 ± 0%   14.000 ± 0%   +75.00% (p=0.000 n=10)
+Big/Pow7/bits=16384-12         33.00 ± 0%    14.00 ± 0%   -57.58% (p=0.000 n=10)
+Big/PowNeg7/bits=16384-12      43.00 ± 0%    14.00 ± 0%   -67.44% (p=0.000 n=10)
+Big/MulSelf/bits=16384-12      3.000 ± 0%    3.000 ± 0%         ~ (p=1.000 n=10) ¹
+Big/MulTwin/bits=16384-12      8.000 ± 0%    5.000 ± 0%   -37.50% (p=0.000 n=10)
+Big/MulMilli/bits=65536-12     8.000 ± 0%   18.000 ± 0%  +125.00% (p=0.000 n=10)
+Big/DivMilli/bits=65536-12     8.000 ± 0%   14.000 ± 0%   +75.00% (p=0.000 n=10)
+Big/Pow7/bits=65536-12         33.00 ± 0%    14.00 ± 0%   -57.58% (p=0.000 n=10)
+Big/PowNeg7/bits=65536-12      43.00 ± 0%    14.00 ± 0%   -67.44% (p=0.000 n=10)
+Big/MulSelf/bits=65536-12      3.000 ± 0%    3.000 ± 0%         ~ (p=1.000 n=10) ¹
+Big/MulTwin/bits=65536-12      8.000 ± 0%    5.000 ± 0%   -37.50% (p=0.000 n=10)
+Big/MulMilli/bits=262144-12    8.000 ± 0%   14.000 ± 0%   +75.00% (p=0.000 n=10)
+Big/DivMilli/bits=262144-12    8.000 ± 0%   14.000 ± 0%   +75.00% (p=0.000 n=10)
+Big/Pow7/bits=262144-12        33.00 ± 0%    14.00 ± 0%   -57.58% (p=0.000 n=10)
+Big/PowNeg7/bits=262144-12     43.00 ± 0%    14.00 ± 0%   -67.44% (p=0.000 n=10)
+Big/MulSelf/bits=262144-12     3.000 ± 0%    3.000 ± 0%         ~ (p=1.000 n=10) ¹
+Big/MulTwin/bits=262144-12     8.000 ± 0%    5.000 ± 0%   -37.50% (p=0.000 n=10)
+geomean                        10.77         8.102        -24.79%
+¹ all samples are equal
+
+pkg: github.com/gofhir/ucum/v4/internal/engine
+                               │   main.txt    │              branch.txt               │
+                               │    sec/op     │    sec/op      vs base                │
+ValidateSimple-12                 10.71n ± 30%   10.80n ±   6%        ~ (p=0.516 n=10)
+ValidateComplex-12                11.37n ± 34%   11.17n ±   9%        ~ (p=0.469 n=10)
+ValidateMixed-12                  12.85n ± 23%   13.11n ±   9%        ~ (p=0.256 n=10)
+ConvertSimple-12                  681.5n ± 45%   531.8n ±  33%  -21.97% (p=0.019 n=10)
+ConvertSpecial-12                 1.618µ ± 70%   1.586µ ±  41%        ~ (p=0.481 n=10)
+Canonical-12                     1096.5n ± 62%   917.4n ±  36%        ~ (p=0.101 n=10)
+IsComparable-12                   337.5n ± 71%   252.9n ±  19%  -25.07% (p=0.001 n=10)
+New-12                            1.614m ± 33%   1.848m ±  88%        ~ (p=0.218 n=10)
+CanonicalLogScale/7.4_[pH]-12     1.636µ ± 24%   1.771µ ± 101%        ~ (p=0.315 n=10)
+CanonicalLogScale/1_[pH]-12       1.179µ ± 30%   1.390µ ±  25%        ~ (p=0.280 n=10)
+CanonicalLogScale/3_B-12          945.4n ± 17%   976.8n ±  37%        ~ (p=0.631 n=10)
+CanonicalLogScale/3_B[W]-12       1.161µ ± 10%   1.215µ ±  20%        ~ (p=0.184 n=10)
+CanonicalLogScale/60_B[SPL]-12    1.361µ ±  8%   1.357µ ±  15%        ~ (p=0.697 n=10)
+MultiplyLogScale-12               1.698µ ± 15%   1.690µ ±  15%        ~ (p=0.684 n=10)
+ConvertTan-12                     7.144µ ± 21%   6.898µ ±  15%        ~ (p=0.684 n=10)
+geomean                           801.3n         784.8n          -2.05%
+
+                               │    main.txt    │               branch.txt               │
+                               │      B/op      │     B/op      vs base                  │
+ValidateSimple-12                  0.000 ± 0%       0.000 ± 0%        ~ (p=1.000 n=10) ¹
+ValidateComplex-12                 0.000 ± 0%       0.000 ± 0%        ~ (p=1.000 n=10) ¹
+ValidateMixed-12                   0.000 ± 0%       0.000 ± 0%        ~ (p=1.000 n=10) ¹
+ConvertSimple-12                  1152.0 ± 0%       800.0 ± 0%  -30.56% (p=0.000 n=10)
+ConvertSpecial-12                2.617Ki ± 0%     2.617Ki ± 0%        ~ (p=1.000 n=10) ¹
+Canonical-12                     2.181Ki ± 0%     1.508Ki ± 0%  -30.86% (p=0.000 n=10)
+IsComparable-12                    704.0 ± 0%       352.0 ± 0%  -50.00% (p=0.000 n=10)
+New-12                           1.300Mi ± 0%     1.299Mi ± 0%   -0.03% (p=0.000 n=10)
+CanonicalLogScale/7.4_[pH]-12    1.938Ki ± 0%     1.938Ki ± 0%        ~ (p=1.000 n=10) ¹
+CanonicalLogScale/1_[pH]-12      1.688Ki ± 0%     1.688Ki ± 0%        ~ (p=1.000 n=10) ¹
+CanonicalLogScale/3_B-12         1.375Ki ± 0%     1.375Ki ± 0%        ~ (p=1.000 n=10)
+CanonicalLogScale/3_B[W]-12      1.657Ki ± 0%     1.657Ki ± 0%        ~ (p=1.000 n=10) ¹
+CanonicalLogScale/60_B[SPL]-12   1.978Ki ± 0%     1.978Ki ± 0%        ~ (p=1.000 n=10) ¹
+MultiplyLogScale-12              2.462Ki ± 0%     2.462Ki ± 0%        ~ (p=1.000 n=10) ¹
+ConvertTan-12                    5.154Ki ± 0%     5.154Ki ± 0%        ~ (p=1.000 n=10)
+geomean                                       ²                  -9.08%                ²
+¹ all samples are equal
+² summaries must be >0 to compute geomean
+
+                               │   main.txt    │              branch.txt               │
+                               │   allocs/op   │  allocs/op   vs base                  │
+ValidateSimple-12                 0.000 ± 0%      0.000 ± 0%        ~ (p=1.000 n=10) ¹
+ValidateComplex-12                0.000 ± 0%      0.000 ± 0%        ~ (p=1.000 n=10) ¹
+ValidateMixed-12                  0.000 ± 0%      0.000 ± 0%        ~ (p=1.000 n=10) ¹
+ConvertSimple-12                  49.00 ± 0%      39.00 ± 0%  -20.41% (p=0.000 n=10)
+ConvertSpecial-12                 113.0 ± 0%      113.0 ± 0%        ~ (p=1.000 n=10) ¹
+Canonical-12                      82.00 ± 0%      64.00 ± 0%  -21.95% (p=0.000 n=10)
+IsComparable-12                   25.00 ± 0%      15.00 ± 0%  -40.00% (p=0.000 n=10)
+New-12                           32.03k ± 0%     32.02k ± 0%   -0.02% (p=0.000 n=10)
+CanonicalLogScale/7.4_[pH]-12     72.00 ± 0%      72.00 ± 0%        ~ (p=1.000 n=10) ¹
+CanonicalLogScale/1_[pH]-12       67.00 ± 0%      67.00 ± 0%        ~ (p=1.000 n=10) ¹
+CanonicalLogScale/3_B-12          63.00 ± 0%      63.00 ± 0%        ~ (p=1.000 n=10) ¹
+CanonicalLogScale/3_B[W]-12       71.00 ± 0%      71.00 ± 0%        ~ (p=1.000 n=10) ¹
+CanonicalLogScale/60_B[SPL]-12    75.00 ± 0%      75.00 ± 0%        ~ (p=1.000 n=10) ¹
+MultiplyLogScale-12               103.0 ± 0%      103.0 ± 0%        ~ (p=1.000 n=10) ¹
+ConvertTan-12                     133.0 ± 0%      133.0 ± 0%        ~ (p=1.000 n=10) ¹
+geomean                                      ²                 -6.37%                ²
+¹ all samples are equal
+² summaries must be >0 to compute geomean
+
+# Repetición con 20 corridas por lado (3c: estimación > 5 % sin significancia en la primera corrida)
+# Small/Mul, New, CanonicalLogScale/1_[pH] y 7.4_[pH]; mismo orden ABBA
+
+goos: darwin
+goarch: arm64
+pkg: github.com/gofhir/ucum/v4/internal/decimal
+cpu: Apple M4 Pro
+             │  main.txt   │          branch.txt           │
+             │   sec/op    │   sec/op     vs base          │
+Small/Mul-12   76.41n ± 6%   77.49n ± 3%  ~ (p=0.414 n=20)
+
+             │  main.txt  │           branch.txt           │
+             │    B/op    │    B/op     vs base            │
+Small/Mul-12   184.0 ± 0%   184.0 ± 0%  ~ (p=1.000 n=20) ¹
+¹ all samples are equal
+
+             │  main.txt  │           branch.txt           │
+             │ allocs/op  │ allocs/op   vs base            │
+Small/Mul-12   6.000 ± 0%   6.000 ± 0%  ~ (p=1.000 n=20) ¹
+¹ all samples are equal
+
+pkg: github.com/gofhir/ucum/v4/internal/engine
+                              │  main.txt   │             branch.txt             │
+                              │   sec/op    │   sec/op     vs base               │
+New-12                          1.589m ± 2%   1.579m ± 2%       ~ (p=0.547 n=20)
+CanonicalLogScale/7.4_[pH]-12   1.551µ ± 6%   1.508µ ± 4%       ~ (p=0.268 n=20)
+CanonicalLogScale/1_[pH]-12     1.088µ ± 3%   1.094µ ± 4%       ~ (p=0.490 n=20)
+geomean                         13.89µ        13.76µ       -0.94%
+
+                              │   main.txt   │              branch.txt               │
+                              │     B/op     │     B/op      vs base                 │
+New-12                          1.300Mi ± 0%   1.299Mi ± 0%  -0.03% (p=0.000 n=20)
+CanonicalLogScale/7.4_[pH]-12   1.938Ki ± 0%   1.938Ki ± 0%       ~ (p=1.000 n=20) ¹
+CanonicalLogScale/1_[pH]-12     1.688Ki ± 0%   1.688Ki ± 0%       ~ (p=1.000 n=20) ¹
+geomean                         16.33Ki        16.33Ki       -0.01%
+¹ all samples are equal
+
+                              │  main.txt   │              branch.txt              │
+                              │  allocs/op  │  allocs/op   vs base                 │
+New-12                          32.03k ± 0%   32.02k ± 0%  -0.02% (p=0.000 n=20)
+CanonicalLogScale/7.4_[pH]-12    72.00 ± 0%    72.00 ± 0%       ~ (p=1.000 n=20) ¹
+CanonicalLogScale/1_[pH]-12      67.00 ± 0%    67.00 ± 0%       ~ (p=1.000 n=20) ¹
+geomean                          536.6         536.6       -0.01%
+¹ all samples are equal
+
+# Code review, ronda 1 (019 §3k), 2026-11-29: Small/MulSelf con 20 corridas por lado (+5.5 % sin significancia arriba),
+# y BenchmarkBig/Pow con la base del tamaño de la etiqueta (las filas Big/Pow* de arriba medían una base de 1/7).
+# Mismo orden ABBA; carga media 10 a 15 por otras sesiones.
+
+goos: darwin
+goarch: arm64
+pkg: github.com/gofhir/ucum/v4/internal/decimal
+cpu: Apple M4 Pro
+                 │  main.txt   │          branch.txt           │
+                 │   sec/op    │   sec/op     vs base          │
+Small/MulSelf-12   31.89n ± 5%   32.12n ± 6%  ~ (p=0.664 n=20)
+
+                 │  main.txt  │           branch.txt           │
+                 │    B/op    │    B/op     vs base            │
+Small/MulSelf-12   160.0 ± 0%   160.0 ± 0%  ~ (p=1.000 n=20) ¹
+¹ all samples are equal
+
+                 │  main.txt  │           branch.txt           │
+                 │ allocs/op  │ allocs/op   vs base            │
+Small/MulSelf-12   3.000 ± 0%   3.000 ± 0%  ~ (p=1.000 n=20) ¹
+¹ all samples are equal
+
+goos: darwin
+goarch: arm64
+pkg: github.com/gofhir/ucum/v4/internal/decimal
+cpu: Apple M4 Pro
+                           │   main.txt    │             branch.txt              │
+                           │    sec/op     │   sec/op     vs base                │
+Big/Pow7/bits=16384-12       2192.12µ ± 2%   95.35µ ± 2%  -95.65% (p=0.000 n=10)
+Big/PowNeg7/bits=16384-12    3891.25µ ± 2%   95.24µ ± 1%  -97.55% (p=0.000 n=10)
+Big/Pow7/bits=65536-12       31006.6µ ± 1%   866.1µ ± 1%  -97.21% (p=0.000 n=10)
+Big/PowNeg7/bits=65536-12    55437.4µ ± 2%   867.4µ ± 2%  -98.44% (p=0.000 n=10)
+Big/Pow7/bits=262144-12      472.731m ± 1%   7.898m ± 1%  -98.33% (p=0.000 n=10)
+Big/PowNeg7/bits=262144-12   856.699m ± 1%   7.955m ± 1%  -99.07% (p=0.000 n=10)
+geomean                        42.55m        868.3µ       -97.96%
+
+                           │    main.txt    │              branch.txt              │
+                           │      B/op      │     B/op      vs base                │
+Big/Pow7/bits=16384-12        88.07Ki ±  0%   41.86Ki ± 0%  -52.47% (p=0.000 n=10)
+Big/PowNeg7/bits=16384-12    136.67Ki ±  0%   41.86Ki ± 0%  -69.37% (p=0.000 n=10)
+Big/Pow7/bits=65536-12        362.9Ki ±  1%   172.0Ki ± 0%  -52.60% (p=0.000 n=10)
+Big/PowNeg7/bits=65536-12     562.0Ki ±  1%   172.0Ki ± 0%  -69.40% (p=0.000 n=10)
+Big/Pow7/bits=262144-12      1619.6Ki ± 14%   678.9Ki ± 0%  -58.08% (p=0.000 n=10)
+Big/PowNeg7/bits=262144-12   2455.3Ki ± 14%   678.9Ki ± 0%  -72.35% (p=0.000 n=10)
+geomean                       462.3Ki         169.7Ki       -63.29%
+
+                           │  main.txt  │             branch.txt             │
+                           │ allocs/op  │ allocs/op   vs base                │
+Big/Pow7/bits=16384-12       33.00 ± 0%   14.00 ± 0%  -57.58% (p=0.000 n=10)
+Big/PowNeg7/bits=16384-12    43.00 ± 0%   14.00 ± 0%  -67.44% (p=0.000 n=10)
+Big/Pow7/bits=65536-12       33.00 ± 0%   14.00 ± 0%  -57.58% (p=0.000 n=10)
+Big/PowNeg7/bits=65536-12    44.00 ± 0%   14.00 ± 0%  -68.18% (p=0.000 n=10)
+Big/Pow7/bits=262144-12      37.00 ± 8%   14.00 ± 0%  -62.16% (p=0.000 n=10)
+Big/PowNeg7/bits=262144-12   49.00 ± 8%   14.00 ± 0%  -71.43% (p=0.000 n=10)
+geomean                      39.39        14.00       -64.46%

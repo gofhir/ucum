@@ -82,6 +82,24 @@ jobs:
           files: coverage.txt
         continue-on-error: true
 
+  # El barrido bit a bit de los códigos con exponentes ±1000 contra el dorado de
+  # main (plan 019): tarda minutos, por eso no va en `go test ./...`. Sin -race:
+  # el barrido normal, con las mismas goroutines, ya corre con él en Test.
+  sweep-heavy:
+    name: Heavy sweep
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version: ${{ env.GO_VERSION }}
+
+      - name: Run the heavy sweep
+        run: make sweep-heavy
+
   fuzz:
     name: Fuzz
     runs-on: ubuntu-latest

@@ -1,6 +1,6 @@
 # 019 — el costo de los racionales exactos sin cota
 
-**Estado:** detenido en el paso 3 (2026-11-16). La tercera y última ronda del plan no convergió (§10, ronda 3); se consulta al usuario, sin cuarta ronda. El usuario había elegido el 2026-11-06 hacer antes 020, 021 y 022, ya cerrados; §3 se reescribió para la ronda 3.
+**Estado:** paso 9 del plan achicado (cierre), 2026-11-29. Code review convergido en la ronda 3 (§3k); implementación, desvíos y evidencia en §3j. `make check`, `make check-packages`, mutaciones completas y `make sweep-heavy` en verde; `make compare-java` sin cambios respecto del informe del 2026-11-03. La tercera ronda del plan con tope no convergió (§10); el usuario eligió el 2026-11-16 achicar el incremento (§3) y el 2026-11-17 la cancelación cruzada como algoritmo propio. El plan con tope (§3.1-§9 originales) queda como registro.
 
 ## 1. Problema
 
@@ -74,6 +74,334 @@ propio con `value="1e1000000000"` agota la memoria en `NewFromReader`.
 resultados); se descarta el tope de tamaño de 018 (no acota el tiempo); se
 agrega un presupuesto de trabajo, que acota el tiempo para cualquier forma
 del código.
+
+## 3. Plan achicado (2026-11-17)
+
+> Este es el plan vigente. Las secciones «Cambio» a «Versión» de abajo son
+> el plan con tope de la ronda 3, que no convergió; quedan como registro.
+
+### 3a. Alcance
+
+Solo dos cambios de algoritmo en `internal/decimal`, con **los mismos
+resultados** que `main`, y el costo sin cota documentado como límite
+conocido. Nada de tope, sentinel ni normalización diferida.
+
+1. **`Pow` sin máximo común divisor.** `Decimal` guarda un `big.Rat`
+   reducido; si mcd(a, b) = 1, también mcd(aⁿ, bⁿ) = 1, así que el
+   resultado se arma elevando numerador y denominador con `big.Int.Exp` y
+   asignándolos con `Num()`/`Denom()` (referencias, documentado en
+   `math/big`) sobre un `Rat` ya inicializado. Exponente negativo:
+   intercambia, con el signo en el numerador. Base cero: exponente positivo
+   da cero; negativo sigue siendo responsabilidad del llamador (ya lo es).
+2. **`Mul` y `Div` con cancelación cruzada** (Knuth, TAOCP vol. 2, §4.5.1):
+   (a₁/b₁)·(a₂/b₂) = ((a₁/g₁)(a₂/g₂)) / ((b₁/g₂)(b₂/g₁)) con g₁ = mcd(a₁, b₂)
+   y g₂ = mcd(a₂, b₁); el resultado ya está reducido. Cada máximo común
+   divisor es de operandos de la mitad del tamaño y lineal si uno es chico.
+   Decisión del usuario (2026-11-17): es un algoritmo propio sobre `big.Int`,
+   no un workaround de `big.Rat.Mul`, que es correcto; sin issue a Go.
+   Cero: un factor cero da cero; `Div` por cero sigue siendo del llamador.
+   **Camino corto** (ronda 1 del plan achicado, media de b): con operandos
+   chicos la cancelación cruzada es más lenta que `big.Rat.Mul` (dos
+   máximos comunes divisores y más asignaciones; medido abajo), así que solo
+   se usa cuando algún operando pasa de un umbral de tamaño en palabras, que
+   se fija midiendo con los benchmarks; por debajo, `big.Rat.Mul`/`Quo`.
+   **Despacho exacto** (ronda 2, media de a y b): una función interna
+   `useCross(x, y) bool` decide; el tamaño es el máximo de
+   `len(Bits())` de los cuatro enteros (numeradores y denominadores) y la
+   cancelación cruzada se usa si es `>= crossWords` (constante interna).
+   **Cuadrados:** la cancelación cruzada haría dos máximos comunes
+   divisores entre un numerador y un denominador ya coprimos (medido:
+   `x.Mul(x)` con 2^19 bits, 2.0 s contra 7.6 ms de `big.Rat.Mul`). Con el
+   mismo puntero, `Mul` llama a `big.Rat.Mul`, que ya eleva al cuadrado sin
+   reducir (ronda 3, media de a y b); con punteros distintos y numerador y
+   denominador iguales (en términos mínimos, comparación lineal), eleva al
+   cuadrado sin máximo común divisor, como `Pow(2)`. En `Div`, x/x con x
+   distinto de cero da 1. Estos atajos se evalúan antes del umbral.
+   **Elección de `crossWords`:** un benchmark nuevo en `internal/decimal`
+   (`BenchmarkMulSize`) recorre tamaños de 1 a 4096 palabras en potencias de
+   dos, con operandos balanceados y asimétricos (uno de una palabra),
+   enteros y fracciones, para `Mul` y `Div` con cada camino forzado;
+   `crossWords` es el menor tamaño medido desde el que la cancelación
+   cruzada es más rápida en todas las formas en que gana. Una forma que no
+   gana en ningún tamaño medido (hasta 4096 palabras) va siempre a
+   `big.Rat`, y el despacho distingue esa forma (asimétrica: algún operando
+   de una palabra; balanceada: el resto); si ninguna forma gana, no hay
+   camino rápido y el incremento se reduce a `Pow` (ronda 3, media de a y
+   b). Medido en la sonda `sqt`: con un operando de una palabra la
+   cancelación cruzada gana 50× a 700× entre 1.6·10^5 y 6.5·10^5 bits.
+   Las mediciones y el valor elegido van a `evidence/`, y el valor queda
+   fijo antes de la validación de 3c.
+3. **README:** la sección de límites dice que el costo exacto de códigos
+   válidos con exponentes de cientos sobre unidades con `[pi]` (`'`, `''`,
+   `deg`, `Gb`, `Oe`, `[mu_0]`, `Lmb`) crece sin cota (máximo común divisor
+   cuadrático), que también crece sin máximos comunes divisores
+   (`Ym1000` ×146 hace solo productos y tarda 1 s), con definiciones de un
+   XML propio y con un `*big.Rat` enorme del llamador en la API exacta; que
+   no hay tope ni presupuesto de trabajo por ahora y por qué (decisión de la
+   implementación, sin cita de UCUM: §19 ■1 trata de dimensiones, no de
+   costo; ronda 2, baja de b; un tope correcto quedó pendiente de rediseño,
+   019 §10). Las
+   unidades nombradas son ejemplos; los tiempos llevan máquina y comando
+   (ronda 1, media de b).
+
+Los sitios de `big.Rat` fuera de `decimal` (`engine`, `special`, `fhir`) no
+cambian.
+
+### 3b. Revisión previa (medida en un prototipo, 2026-11-17)
+
+Prototipo en una copia (`proto019n`), Go 1.27.2, arm64; los tests de
+`decimal`, `engine`, `special` y la raíz pasan sin cambios:
+
+| Código | `main` | solo `Pow` | `Pow` + `Mul` |
+|---|---|---|---|
+| `'1000` | 68 ms | 25 ms | 21 ms |
+| `'1000` ×5 | 1.78 s | 1.66 s | 0.71 s |
+| `'1000/'1000.'1000` | 131 ms | 47 ms | 22 ms |
+| `W.'1000.rad-1000` → `B[W]` | 156 ms | 131 ms | 84 ms |
+| `CanonicalRat(Ym1000 ×146)` | 1.09 s | 1.04 s | 1.05 s |
+
+Una sola corrida por celda (ronda 1 del plan achicado, media de b): la
+evidencia final sale de un comando del repo con corridas repetidas.
+
+**Benchmarks del prototipo sin camino corto** (`internal/engine`, seis
+corridas alternadas de `main` y del prototipo, `benchstat`): `ConvertSimple`
+-23 %, `IsComparable` -35 %, pero `ConvertSpecial` +23 % (asignaciones
++41 %), las cuatro `CanonicalLogScale` con diferencia significativa +24 a
++28 % y `MultiplyLogScale` +22 % (asignaciones +46 %). De ahí el camino corto
+de 3a.2.
+
+`Ym1000` ×146 no mejora: no hace máximos comunes divisores (ronda 1). Go
+1.27 ya eleva al cuadrado sin reducir (`Rat.Mul` con `x == y`), así que la
+ganancia de `Pow` está en el producto de potencias distintas.
+
+### 3c. Criterio de salida
+
+- Mismos resultados que `main`, bit a bit (ronda 1, media de a): barrido
+  del XML oficial (cada unidad con prefijos y exponentes ±1, ±2, ±3, ±10,
+  ±100, ±1000) en `Canonical`, `CanonicalRat`, `Convert` a su canónica,
+  `ConversionFactor` y `ConvertRat` entre pares, `Multiply` y `Divide`, con
+  valores del llamador 0, -0, negativos y fraccionarios, más un XML propio
+  con valores negativos y cero; en frío y en caliente. Se serializan los
+  bits del `float64`, numerador y denominador exactos, el código y el error.
+  El comparador del dorado se prueba con una mutación. `make compare-java`
+  sin cambios.
+- `decimal` contra `big.Rat` en miles de pares al azar y de borde.
+- Benchmarks (ronda 1, media de b; protocolo de la ronda 2, media de a y
+  b). Validación aparte de la elección del umbral (3a.2): corrida nueva
+  después de fijar `crossWords`, con los benchmarks de `internal/engine`
+  (servicio caliente, con una iteración de calentamiento antes de
+  `b.ResetTimer`) y benchmarks nuevos de camino grande (`Mul`, `Div` y
+  `Pow` con operandos de 2^14 a 2^18 bits, y `x.Mul(x)`). Diez corridas por
+  lado en orden ABBA (`main`, rama, rama, `main`…), `-count=1
+  -benchtime=1s -benchmem`, misma máquina, `benchstat`. Reglas:
+  - Tiempo, camino chico (los benchmarks de hoy): falla un empeoramiento
+    significativo (p < 0.05) de más de 5 %; si la estimación pasa de 5 %
+    sin ser significativa, se repite con veinte corridas por lado y, si
+    sigue igual, falla.
+  - Asignaciones y bytes, camino chico: la mediana de `allocs/op` y `B/op`
+    no aumenta (los atajos de cuadrado, `x/x` y `Pow` pueden bajarla); en
+    los benchmarks aislados del camino de respaldo (`big.Rat.Mul`/`Quo`
+    bajo el umbral) tiene que ser igual (ronda 3, media de b).
+  - Camino grande, salvo `x.Mul(x)` con el mismo puntero (que es
+    `big.Rat.Mul` y sigue la regla del camino chico): el tiempo tiene que
+    mejorar con significancia;
+    asignaciones y bytes se informan sin regla (la cancelación cruzada hace
+    más enteros intermedios).
+  El comando y su salida van al repo (`evidence/`).
+- La tabla de 3b la regenera un comando del repo (sonda con corridas
+  repetidas, mediana y dispersión), y su salida va a `evidence/`.
+- `make check`, `make check-packages`, mutaciones completas.
+
+### 3d. Tests (primero)
+
+1. `Mul`, `Div` y `Pow` contra `big.Rat` (`Mul`, `Quo` y potencias por
+   multiplicación repetida) en pares al azar y de borde: signos, cero,
+   denominador 1, operandos asimétricos (uno chico), factores comunes
+   cruzados (2/3 · 9/4), 2/4 contra 1/2 en la entrada, exponentes negativos
+   (`-2/3` a la -1, a la -3), exponente 0, 1 y grandes. Se comparan `Num()`
+   y `Denom()` (términos mínimos, signo en el numerador, denominador > 0),
+   no solo el valor.
+2. Invariante: el resultado de `Mul`, `Div` y `Pow` está en términos mínimos
+   (mcd(num, den) = 1). **Aliasing** (ronda 1, alta de a): `Canonical.Clone`
+   copia el `Decimal` por asignación, así que el caché comparte el `Rat`. Se
+   toma una copia de los dos operandos antes de cada operación y se compara
+   después; se cubren operandos iguales (`x.Mul(x)`), `Pow(1)`, `Pow(0)`, la
+   identidad, cero y enteros de varias palabras; mutar el numerador y el
+   denominador del resultado por separado no cambia los operandos ni una
+   consulta repetida al servicio.
+   **Cómo se observa** (ronda 2, media de a): los tests son del paquete
+   `decimal` y leen `d.val` directamente (no `Rat()`, que devuelve una
+   copia y ocultaría que el resultado comparte un operando); la copia de
+   cada operando es profunda (`new(big.Rat).Set`), y la mutación del
+   resultado se hace sobre `d.val.Num()` y `d.val.Denom()`. En el servicio,
+   el resultado de una consulta se copia en profundidad, se muta el
+   devuelto y se compara la consulta repetida con la copia.
+   Correctitud, términos mínimos y aliasing se prueban también con tamaños
+   `crossWords-1`, `crossWords` y `crossWords+1`, y `useCross` tiene su
+   tabla en esos tres tamaños (detecta el umbral corrido o invertido).
+3. El barrido de 3c contra un dorado generado en `main` antes del cambio.
+4. Costo (ronda 1, media de a y b; ronda 2, media de a y b): no va en
+   `go test` (un tiempo en CI es inestable). Es parte del comando de
+   rendimiento de 3c, con entradas fijas (ronda 3, media de b). La base
+   es el valor exacto de `'` en el XML oficial (con `[pi]`); el valor de
+   tamaño T (2^16, 2^17, 2^18 bits) es esa base elevada al menor k con
+   `BitLen(num) + BitLen(den) >= T`, verificado en el comando; T es el
+   tamaño de la entrada. Casos: `Pow` de ese valor con exponentes 3, 5, 7
+   y 999 (este solo en 2^16), `Mul` de ese valor por `1/1000`, `x.Mul(x)`
+   con el mismo puntero y con punteros distintos. Se mide solo la
+   operación, cinco repeticiones, mediana y rango. Cota: en 2^18 bits la
+   rama es al menos 2× más rápida que la implementación de `main` sobre la
+   misma entrada en `Pow` y en `Mul` por `1/1000`; `x.Mul(x)` no empeora
+   según la regla de 3c. La cota se confirma con la primera medición antes
+   de exigirla; si no se cumple, se vuelve al paso 2. La implementación de `main` restituida se corre como
+   mutación de rendimiento y tiene que no cumplir la cota; se registra
+   aparte de las mutaciones de correctitud.
+
+### 3e. Mutaciones previstas
+
+- `Pow` que no intercambia con exponente negativo, o deja el signo en el
+  denominador.
+- `Mul` sin dividir por g₁ o por g₂, o con g₁ y g₂ intercambiados.
+- `Div` que no invierte el segundo operando, o lo invierte sin mover el
+  signo.
+- `Num()`/`Denom()` asignados sobre un `Rat` sin inicializar.
+- Una operación que modifica un operando y devuelve una copia; `Rat()` que
+  devuelve el `Rat` interno.
+- `useCross` con el umbral corrido en uno o la comparación invertida: lo
+  detecta su tabla (3d.2).
+- Cancelación cruzada siempre o nunca, y el caso del cuadrado quitado:
+  mutaciones de rendimiento (los resultados son iguales por construcción);
+  las detectan los benchmarks y el comando de costo de 3c y 3d.4, y se
+  registran aparte.
+- El caso cero quitado: posiblemente **equivalente** (con operandos
+  reducidos, la cancelación cruzada ya da 0/1; ronda 1, baja de a y b); si
+  la corrida lo confirma, se registra como tal. Cada mutación no equivalente
+  nombra el test que la detecta.
+
+### 3f. Versión
+
+`perf:` (primer commit de ese tipo en el repo; release-please, con la
+configuración por defecto de `release-type: go`, debería dar 4.5.4: se
+verifica en su PR). Ninguna API cambia.
+
+### 3g. Ronda 1 del plan achicado (2026-11-17)
+
+Dos Codex sobre copias (pl019na, pl019nb); ninguno pudo correr Go en su
+sandbox. Los benchmarks los corrí yo (3b).
+
+| Hallazgo | Revisor (severidad) | Resolución |
+|---|---|---|
+| El caché comparte el `Rat` (`Canonical.Clone` copia el `Decimal` por asignación); el test de aliasing de 3d.2 no detecta una operación que muta un operando y devuelve una copia; las mutaciones de 007 son de `fhir.Decimal` | a (alta) | **Aceptado** (confirmado por lectura): 3d.2 y 3e |
+| El barrido no cubre `ConvertRat`, `Multiply`, `Divide`, valores del llamador cero o negativos ni XML propio; `dagSame` compara `float64` y no ve el signo del cero | a (media) | **Aceptado**: 3c |
+| La tabla de 3b es de una corrida; «benchmarks iguales o mejores» no tiene regla | b (media) | **Aceptado**: regla de 3c |
+| La cancelación cruzada puede ser más lenta con operandos chicos | b (media, sin verificar) | **Confirmado** con `benchstat` (3b): +22 a +28 % en las escalas logarítmicas; camino corto en 3a.2 |
+| El README habla solo del máximo común divisor; `Ym1000` ×146 y el valor del llamador también crecen sin cota | b (media) | **Aceptado**: 3a.3 |
+| El tiempo no prueba «ningún máximo común divisor»; el cuadrado de Go oculta el algoritmo viejo en exponentes potencia de dos | a, b (media) | **Aceptado**: 3d.4 |
+| La mutación del caso cero puede ser equivalente | a, b (baja) | **Aceptado**: 3e |
+| `Num()`/`Denom()` como referencias está documentado en Go 1.26 y 1.27 | a (informativo) | Sin cambio |
+
+### 3h. Ronda 2 del plan achicado (2026-11-17)
+
+Dos Codex sobre copias (pl019na2, pl019nb2); ninguno pudo correr Go en su
+sandbox (no pudo crear la caché). La medición del cuadrado la corrí yo
+(sonda `sqt` del scratchpad, Go 1.27.2, arm64).
+
+| Hallazgo | Revisor (severidad) | Resolución |
+|---|---|---|
+| Sobre el umbral, `x.Mul(x)` hace dos máximos comunes divisores entre un numerador y un denominador coprimos; `big.Rat.Mul` eleva al cuadrado sin reducir | a, b (media) | **Confirmado** por medición: con 2^19 bits, 2.0 s contra 7.6 ms. Cuadrado sin máximo común divisor en 3a.2 |
+| El umbral no tiene criterio de elección, ni definición de tamaño, ni casos en T−1, T y T+1; correrlo o invertirlo no lo detecta ningún test | a, b (media) | **Aceptado** (confirmado por lectura: `internal/decimal` no tiene benchmarks y los de `engine` son de operandos chicos): `useCross`, `crossWords` y `BenchmarkMulSize` en 3a.2, tabla en 3d.2, mutaciones en 3e |
+| La regla de benchmarks admite resultados no concluyentes, elige el umbral y valida con las mismas corridas, no balancea el orden y no cubre el camino grande | a, b (media) | **Aceptado**: protocolo de 3c (ABBA, validación después de fijar el umbral, repetición con veinte corridas, camino grande aparte) |
+| El test de costo no tiene tamaños, repeticiones ni cotas, y un tiempo en CI es inestable | a, b (media) | **Aceptado**: sale de `go test` y pasa al comando de rendimiento con entradas y cota fijas (3d.4); las mutaciones de rendimiento se registran aparte |
+| La observación del aliasing no está definida: copiar el `Decimal` conserva el puntero y `Rat()` devuelve una copia que oculta el compartido | a (media) | **Aceptado** (confirmado por lectura de `Rat()` y `Canonical.Clone`): 3d.2 |
+| §19 ■1 trata de dimensiones, no de costo | b (baja) | **Aceptado** (confirmado contra la cita de 018 §1): 3a.3 sin cita de UCUM |
+| La versión `perf:` → 4.5.4 coincide con la estrategia por defecto de release-please | b (informativo) | Sin cambio; se verifica en el PR |
+
+### 3i. Ronda 3 del plan achicado (2026-11-17): no convergió
+
+Dos Codex sobre copias (pl019na3, pl019nb3); ninguno pudo correr Go (el
+sandbox negó crear la caché aun con los directorios ya creados). Ningún
+hallazgo es de correctitud: los dos revisan los resultados, los términos
+mínimos, el signo y el aliasing de los caminos nuevos y no hallan defectos.
+Los pendientes son de cómo se mide. Por la regla de tres rondas, se para y
+decide el usuario. El usuario aprobó el 2026-11-17 aplicar las resoluciones propuestas sin otra ronda; quedaron en 3a.2, 3c y 3d.4.
+
+| Hallazgo pendiente | Revisor (severidad) | Verificación | Resolución propuesta |
+|---|---|---|---|
+| 3c exige mejora significativa en `x.Mul(x)` y 3d.4 solo «no más lento»; con el mismo puntero, Go 1.27 ya eleva al cuadrado sin reducir, así que no hay mejora que exigir | a, b (media) | Confirmado por lectura (3b ya lo dice) | `x.Mul(x)` con el mismo puntero va a `big.Rat.Mul` y queda fuera de la regla de mejora; regla de no empeorar con la tolerancia de 3c; el caso de valores iguales en punteros distintos se mide aparte |
+| La regla de `crossWords` no dice qué pasa si ninguna forma cruza, o si alguna nunca gana | a, b (media) | Medido en parte (sonda `sqt`): con un operando de una palabra la cancelación cruzada gana 50× a 700× entre 1.6·10^5 y 6.5·10^5 bits; la forma balanceada no está medida | Si una forma no cruza en los tamaños medidos, esa forma va siempre a `big.Rat`; el despacho puede distinguir formas (asimétrica, balanceada) |
+| Igualdad exacta de `allocs/op` y `B/op` en el camino chico rechazaría mejoras legítimas (cuadrado, `x/x`, `Pow`) | b (media) | Confirmado por lectura | Regla: no aumentar; igualdad solo en benchmarks aislados del camino de respaldo; los atajos se evalúan antes del umbral |
+| 3d.4 no fija cómo se arma el valor de `'` a cada tamaño, si el tamaño es de entrada o de salida, ni el multiplicador | b (media) | Confirmado por lectura; la cota de 2× quedó respaldada en la sonda para `Mul` asimétrico | Construcción fija con `BitLen` verificado, multiplicador `1/1000`, tamaño de entrada, y la cota se confirma con medición antes de exigirla |
+
+### 3j. Registro de la implementación (2026-11-17 a 2026-11-29)
+
+Código y tests de un subagente Sonnet (2026-11-17), interrumpido cuando otra
+sesión borró el directorio de esta; la verificación, las mediciones finales,
+el README y este registro son de la sesión principal (2026-11-19 y 29).
+
+- **`crossWords = 64` y despacho por forma** (3a.2; evidencia
+  [`evidence/019-2026-11-17-crosswords.txt`](evidence/019-2026-11-17-crosswords.txt)):
+  con un operando de una palabra la cancelación cruzada gana desde 4 palabras
+  si el grande es una fracción, y no gana en ningún tamaño medido si es un
+  entero (razón en torno de 1 hasta 4096 palabras); balanceada, gana solo con
+  dos fracciones (1.24 a 1.36 en 64 palabras, 1.7 a 2.2 desde 256). 64 es el
+  menor tamaño en que la forma que menos gana llega a 1.2 en cada corrida. Las
+  formas que no ganan van siempre a `big.Rat`, como pide la resolución de 3i.
+- **Desvío de 3a.2: los atajos van sobre el umbral, no antes.** Mismo puntero,
+  valores iguales, cero y x/x se evalúan solo si algún operando llega a
+  `crossWords`; bajo el umbral `Mul` y `Div` son `big.Rat.Mul` y `Quo` sin más
+  comprobación. Evaluarlos antes costaba cerca de 15 % en `Mul` chico y sumaba
+  asignaciones (medido por el subagente). Los resultados son los mismos.
+- **Desvío de 3d.4:** el cuadrado de valores iguales en punteros distintos
+  entra en la cota de 2×; `Pow(999)` en 2^16 bits no tiene columna de `main`
+  (no termina en 60 s; la rama tarda 2 a 5 s).
+- **Tabla de 3b con un comando del repo:** `tools/costcodes` (API pública,
+  servicio nuevo por repetición, cinco repeticiones), agregado a `make cost`;
+  corre igual en una copia de `main`.
+- **Mutaciones:** K282–K307. K307 (el comparador del dorado acepta un hash
+  cambiado) dejaba una variable sin usar y no compilaba; se reescribió y
+  muere. K303 y K304 (sin el caso cero) son equivalentes, como preveía 3e.
+- **Comentarios:** misspell rechaza el singular de la palabra española para
+  el denominador; los comentarios usan `den`, como ya lo hacía `quotient64`.
+
+**Evidencia:**
+
+- Costo y cota de 2×:
+  [`evidence/019-2026-11-19-cost.txt`](evidence/019-2026-11-19-cost.txt).
+  En 2^18 bits, `Pow` 50× a 64×, `Mul` por `1/1000` 98×, cuadrado de valores
+  iguales 72×; mismo puntero 1.13× (es `big.Rat.Mul`); `-self-check` falla la
+  cota.
+- Tabla de códigos:
+  [`evidence/019-2026-11-29-codes.txt`](evidence/019-2026-11-29-codes.txt).
+- Benchmarks ABBA (3c):
+  [`evidence/019-2026-11-29-bench.txt`](evidence/019-2026-11-29-bench.txt).
+  Camino grande: todos mejoran con significancia (−94 % a −99.8 %) salvo
+  `MulSelf`, exento. Camino chico: ningún empeoramiento significativo; cuatro
+  estimaciones pasaban de 5 % sin significancia (`Small/Mul`, `New`,
+  `CanonicalLogScale/1_[pH]` y `7.4_[pH]`, con dispersión de hasta ±163 % por
+  carga de otras sesiones) y la repetición con veinte corridas por lado las
+  deja en ±3 %, sin significancia. `allocs/op` y `B/op` no suben en ningún
+  benchmark del camino chico; bajan en `ConvertSimple`, `Canonical`,
+  `IsComparable` y las `Pow`.
+- Mutaciones completas:
+  [`evidence/019-2026-11-29-mutations.txt`](evidence/019-2026-11-29-mutations.txt),
+  todas como se esperaba.
+- `make compare-java` sin cambios respecto del informe del 2026-11-03.
+
+### 3k. Code review
+
+Dos Codex sobre copias (cr019a, cr019b); ninguno pudo correr Go (el sandbox
+negó crear la caché). Los conteos los verificaron con sondas de Python sobre
+el dorado; yo los confirmé leyendo el código y el dorado.
+
+| Ronda | Hallazgo | Revisor (severidad) | Resolución |
+|---|---|---|---|
+| 1 | El barrido no cumple 3c: ±1000 solo en una de cada 37 variantes y en `'`; ninguna de las unidades pesadas con `[pi]` (`deg`, `Gb`, `Lmb`, `Oe`, `[mu_0]`, `''`, `[pi]`) ni `km±1000`; 3j no lo registra | a, b (media) | **Confirmado** (lectura de `xsCodes` y del dorado: solo 2 códigos con ±1000 de esas unidades). Todas las variantes llevan ±1000; esos códigos van a un barrido aparte (`TestExactSweepHeavyGolden`, `make sweep-heavy`, 3364 líneas, 94 s en la rama y 286 s en `main`) porque en el normal lo llevaban de 6 s a casi un minuto; el normal (16 820 líneas) tarda 8 s. El compañero de cada código sale de un hash del código y no de su posición, para que mover códigos entre barridos no cambie las demás líneas. Los dos dorados se regeneraron en `git archive main`; `xsCheckCoverage` exige claves fijas (`km1000`, `deg1000`, `Gb-1000`…) e igual número de líneas frías y calientes |
+| 1 | La caché fría solo en uno de cada 53 códigos (163 de 8619 líneas), y `xsRecord` no guarda la primera llamada (`Canonical(1, code)`), así que el primer resultado de un servicio nuevo no se compara | b (media) | **Confirmado** por lectura. Cada código tiene registro frío (un servicio nuevo) y `xsRecord` guarda primero `Canonical(1, code)`; K308 (sin registros fríos) muere |
+| 1 | `Small/MulSelf` +5.5 % sin significancia (p = 0.315) y no se repitió con veinte corridas, como pide 3c | b (media) | **Confirmado** (38.08 / 36.10). Con veinte corridas por lado: +0.7 %, p = 0.66 ([`evidence/019-2026-11-29-bench.txt`](evidence/019-2026-11-29-bench.txt)) |
+| 1 | `BenchmarkBig` arma la base de `Pow` con 1/7 de las palabras: mide el tamaño de la salida, no el de la entrada que pide 3c | b (media) | **Confirmado** por lectura de `ops_bench_test.go`. La base tiene ahora el tamaño de la etiqueta; ABBA de 10 por lado: −95.7 % a −99.1 %, p = 0.000 (misma evidencia) |
+| 2 | La cobertura de ±1000 no corre en ningún sitio automático: CI no define `UCUM_SWEEP_HEAVY`, `make check` la excluye y las mutaciones solo corren el barrido normal | a (media) | **Confirmado** por lectura de `ci.yml`, el Makefile y `mutations.py`. Job `Heavy sweep` en CI (`make sweep-heavy`, sin `-race`: el barrido normal, con las mismas goroutines, ya corre con él en Test) y `-timeout 30m` en el target |
+| 2 | Sin hallazgos; verificó los conteos de los dos dorados contra las claves reconstruidas del XML | b | — |
+| 3 | Sin hallazgos de severidad media o mayor; (a) corrió `make sweep-heavy` en su copia (136 s) | a, b | Converge |
 
 ## 3. Cambio
 

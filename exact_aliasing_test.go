@@ -61,3 +61,43 @@ func TestExactAPIDoesNotAlias(t *testing.T) {
 		}
 	}
 }
+
+// Plan 019: Pow, Mul y Div arman el Rat del resultado con Num() y Denom(), que
+// son referencias, y el caché de definiciones guarda un Decimal que se copia por
+// asignación. Si algún resultado compartiera un entero con el caché, mutar el
+// numerador o el den de lo devuelto cambiaría la consulta siguiente.
+// Cada consulta se copia en profundidad, se muta lo devuelto por separado en el
+// numerador y el den, y se repite la consulta.
+func TestExactAPIResultsDoNotShareIntegersWithTheCache(t *testing.T) {
+	svc, err := ucum.NewExact()
+	if err != nil {
+		t.Fatal(err)
+	}
+	codes := []string{"m", "km", "m2", "km-3", "[ft_i]3", "[pi]", "'", "''-2", "deg", "mg/dL", "10*-3.[pi]", "[mu_0]2", "Gb", "mm.s-2"}
+	mutate := func(r *big.Rat) {
+		r.Num().Add(r.Num(), big.NewInt(1234567))
+		r.Denom().Add(r.Denom(), big.NewInt(7654321))
+	}
+	for _, code := range codes {
+		// Dos pasadas: la primera deja el caché frío, la segunda lo encuentra caliente.
+		for pass := 0; pass < 2; pass++ {
+			rp, err := svc.CanonicalRat(big.NewRat(-3, 7), code)
+			if err != nil {
+				t.Fatalf("CanonicalRat(%q): %v", code, err)
+			}
+			want := new(big.Rat).Set(rp.Value)
+			mutate(rp.Value)
+			again, _ := svc.CanonicalRat(big.NewRat(-3, 7), code)
+			if again.Value.Num().Cmp(want.Num()) != 0 || again.Value.Denom().Cmp(want.Denom()) != 0 {
+				t.Errorf("CanonicalRat(%q), pass %d: mutating a result changed the next one", code, pass)
+			}
+			if f, err := svc.ConversionFactor(code, code); err == nil {
+				wantF := new(big.Rat).Set(f)
+				mutate(f)
+				if again, _ := svc.ConversionFactor(code, code); again.Num().Cmp(wantF.Num()) != 0 || again.Denom().Cmp(wantF.Denom()) != 0 {
+					t.Errorf("ConversionFactor(%q, %q), pass %d: mutating a result changed the next one", code, code, pass)
+				}
+			}
+		}
+	}
+}

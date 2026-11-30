@@ -38,6 +38,12 @@ fmt:
 
 # Lo que hay que correr antes de dar algo por terminado. A diferencia de
 # `all`, no reescribe nada: falla si hay archivos sin formatear.
+# El barrido bit a bit de los códigos con exponentes ±1000: tarda minutos, por
+# eso no va en `check` (plan 019).
+.PHONY: sweep-heavy
+sweep-heavy:
+	UCUM_SWEEP_HEAVY=1 $(GO) test -count=1 -timeout 30m -run '^TestExactSweepHeavyGolden$$' -v .
+
 .PHONY: check
 check: lint-version
 	@out=$$(gofmt -l .); if [ -n "$$out" ]; then echo "gofmt needed:"; echo "$$out"; exit 1; fi
@@ -94,6 +100,17 @@ fuzz:
 .PHONY: bench
 bench:
 	$(GO) test -bench . -benchtime 2000x -run XXX ./internal/engine/
+
+# El costo de Pow y Mul exactos con valores de 2^16 a 2^18 bits, contra el
+# algoritmo que tenía main, y su cota de 2x (docs/plans/019-exact-cost.md, 3d.4).
+# El segundo comando prueba la cota: main contra main tiene que fallarla. El
+# tercero mide los códigos de la tabla de 3b con la API pública; el mismo archivo
+# corre en una copia de main para la columna de antes.
+.PHONY: cost
+cost:
+	$(GO) run ./tools/costbench
+	$(GO) run ./tools/costbench -self-check
+	$(GO) run ./tools/costcodes
 
 .PHONY: vuln
 vuln:
