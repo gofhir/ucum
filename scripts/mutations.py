@@ -8,7 +8,8 @@
 (docs/plans/007-exact-aliasing.md, §5) y 008
 (docs/plans/008-nonfinite-key.md, §5) y 013
 (docs/plans/013-sqrt-negative.md, §5) y 023
-(docs/plans/023-strict-xml-values.md, §6).
+(docs/plans/023-strict-xml-values.md, §6) y 019
+(docs/plans/019-exact-cost.md, 3e).
 
 Cada mutación se aplica en una copia del repo y se corre el test indicado.
 "kill" exige que el test falle; "survive" exige que pase, para las que
@@ -71,6 +72,8 @@ FQ = "fhir/quantity.go"
 DECIMAL = "internal/decimal/decimal.go"
 ESSENCE = "internal/essence/essence.go"
 DECIMAL_TESTS = "^(TestFromStringGrammar|FuzzFromString|TestFromStringBoundIsCheap)$"
+ARITH_TESTS = "^Test(MulDiv|Pow|UseCross|CrossWords|ResultReads|ResultsAre|DivisionByZero|RatReturns)"
+SWEEP_TESTS = "^TestExactSweepGolden$"
 ESSENCE_TESTS = "^Test(LoadEmptyAndOmittedValues|LoadInvalidValueMessages|MatchesJavaProbe)$"
 TWO_TESTS = "^Test(TwoCode|ConversionFactorNotLinear|CombineNames|ConvertRatNil)"
 FTWO_TESTS = "^Test(TwoCode|AddSub)"
@@ -1146,6 +1149,94 @@ MUTATIONS = [
     ("K281", "The sign of the exponent is taken from any minus sign in the literal",
      [(DECIMAL, "return i >= 0 && s[i+1] == '-'", "return i >= 0 && strings.Contains(s, \"-\")")],
      DECIMAL_TESTS, "kill", "./internal/decimal/", False),
+    # Plan 019 (3e): Pow, Mul y Div sin máximo común divisor o con cancelación cruzada.
+    ("K282", "Pow does not swap numerator and denominator for a negative exponent",
+     [(DECIMAL, "\tif neg {\n\t\t// El inverso:", "\tif false {\n\t\t// El inverso:")],
+     ARITH_TESTS, "kill", "./internal/decimal/", False),
+    ("K283", "Pow leaves the sign of a negative exponent in the denominator",
+     [(DECIMAL, "\t\tif den.Sign() < 0 {\n\t\t\tden.Neg(den)\n\t\t\tnum.Neg(num)\n\t\t}\n", "")],
+     ARITH_TESTS, "kill", "./internal/decimal/", False),
+    ("K284", "Pow does not raise the denominator",
+     [(DECIMAL, "\tnum.Exp(d.val.Num(), e, nil)\n\tif !d.val.IsInt() {\n\t\tden.Exp(d.val.Denom(), e, nil)\n\t}\n",
+       "\tnum.Exp(d.val.Num(), e, nil)\n")],
+     ARITH_TESTS, "kill", "./internal/decimal/", False),
+    ("K285", "Pow(1) returns its operand, which the cache shares",
+     [(DECIMAL, "\tneg := n < 0\n\te := new", "\tif n == 1 {\n\t\treturn d\n\t}\n\tneg := n < 0\n\te := new")],
+     ARITH_TESTS, "kill", "./internal/decimal/", False),
+    ("K286", "Pow assigns Num() and Denom() on an uninitialized Rat",
+     [(DECIMAL, "\tr := new(big.Rat).SetInt64(1)\n\tnum, den := r.Num(), r.Denom()", "\tr := new(big.Rat)\n\tnum, den := r.Num(), r.Denom()")],
+     ARITH_TESTS, "kill", "./internal/decimal/", False),
+    ("K287", "The cross cancellation does not divide the numerator by g1",
+     [(DECIMAL, "z.Num().Mul(quo(n1, g1), quo(n2, g2))", "z.Num().Mul(n1, quo(n2, g2))")],
+     ARITH_TESTS, "kill", "./internal/decimal/", False),
+    ("K288", "The cross cancellation does not divide the denominator by g2",
+     [(DECIMAL, "z.Denom().Mul(quo(d1, g2), quo(d2, g1))", "z.Denom().Mul(d1, quo(d2, g1))")],
+     ARITH_TESTS, "kill", "./internal/decimal/", False),
+    ("K289", "The cross cancellation swaps g1 and g2",
+     [(DECIMAL, "g1 := new(big.Int).GCD(nil, nil, n1, d2)\n\tg2 := new(big.Int).GCD(nil, nil, n2, d1)",
+       "g2 := new(big.Int).GCD(nil, nil, n1, d2)\n\tg1 := new(big.Int).GCD(nil, nil, n2, d1)")],
+     ARITH_TESTS, "kill", "./internal/decimal/", False),
+    ("K290", "The cross division does not invert the second operand",
+     [(DECIMAL, "return cross(z, x.Num(), denom(x), denom(y), y.Num())", "return cross(z, x.Num(), denom(x), y.Num(), denom(y))")],
+     ARITH_TESTS, "kill", "./internal/decimal/", False),
+    ("K291", "The cross division inverts without moving the sign to the numerator",
+     [(DECIMAL, "\tif z.Denom().Sign() < 0 {\n\t\tz.Denom().Neg(z.Denom())\n\t\tz.Num().Neg(z.Num())\n\t}\n", "")],
+     ARITH_TESTS, "kill", "./internal/decimal/", False),
+    ("K292", "The cross cancellation assigns Num() and Denom() on an uninitialized Rat",
+     [(DECIMAL, "\tz.SetInt64(1) // inicializa el den, que Denom() entrega por referencia.\n", "")],
+     ARITH_TESTS, "kill", "./internal/decimal/", False),
+    ("K293", "The square changes its operand and returns a copy",
+     [(DECIMAL, "\tz.SetInt64(1)\n\tz.Num().Mul(x.Num(), x.Num())\n", "\tz.SetInt64(1)\n\tx.Num().Mul(x.Num(), x.Num())\n\tz.Num().Set(x.Num())\n")],
+     ARITH_TESTS, "kill", "./internal/decimal/", False),
+    ("K294", "Rat() returns the internal Rat",
+     [(DECIMAL, "return new(big.Rat).Set(d.val)\n}", "return d.val\n}")],
+     ARITH_TESTS, "kill", "./internal/decimal/", False),
+    ("K295", "useCross has its threshold moved by one",
+     [(DECIMAL, "if max(wx, wy) < crossWords {", "if max(wx, wy) <= crossWords {")],
+     ARITH_TESTS, "kill", "./internal/decimal/", False),
+    ("K296", "useCross has its comparison inverted",
+     [(DECIMAL, "if max(wx, wy) < crossWords {", "if max(wx, wy) >= crossWords {")],
+     ARITH_TESTS, "kill", "./internal/decimal/", False),
+    ("K297", "useCross takes the cross cancellation when the large asymmetric operand is an integer",
+     [(DECIMAL, "return !large.IsInt()", "return large.IsInt()")],
+     ARITH_TESTS, "kill", "./internal/decimal/", False),
+    ("K298", "useCross takes the cross cancellation when only one balanced operand is a fraction",
+     [(DECIMAL, "return !x.IsInt() && !y.IsInt()", "return !x.IsInt() || !y.IsInt()")],
+     ARITH_TESTS, "kill", "./internal/decimal/", False),
+    ("K299", "Equal numerators are taken for equal values",
+     [(DECIMAL, "\treturn x.Denom().Cmp(y.Denom()) == 0\n}", "\treturn true\n}")],
+     ARITH_TESTS, "kill", "./internal/decimal/", False),
+    ("K300", "An integer and a fraction with the same numerator are taken for equal values",
+     [(DECIMAL, "\t\treturn x.IsInt() && y.IsInt()", "\t\treturn true")],
+     ARITH_TESTS, "kill", "./internal/decimal/", False),
+    ("K301", "A large number divided by zero is no longer a panic",
+     [(DECIMAL, "\tcase y.Sign() == 0:\n\t\treturn z.Quo(x, y)\n", "")],
+     ARITH_TESTS, "kill", "./internal/decimal/", False),
+    ("K302", "Zero to a negative power is no longer a panic",
+     [(DECIMAL, "\t\tif d.val.Sign() == 0 {\n\t\t\tpanic(\"division by zero\")\n\t\t}\n", "")],
+     ARITH_TESTS, "kill", "./internal/decimal/", False),
+    # K303 y K304 son equivalentes: con operandos reducidos, big.Rat.Mul y la
+    # cancelación cruzada ya dan 0/1 sin el caso cero (plan 019, 3e).
+    ("K303", "Mul has no zero case (equivalent)",
+     [(DECIMAL, "case x.Sign() == 0 || y.Sign() == 0:", "case false:")],
+     ARITH_TESTS, "survive", "./internal/decimal/", False),
+    ("K304", "Div has no zero case (equivalent)",
+     [(DECIMAL, "\tcase x.Sign() == 0:\n\t\treturn z.SetInt64(0)\n", "")],
+     ARITH_TESTS, "survive", "./internal/decimal/", False),
+    # El barrido contra el dorado de main: un cambio de algoritmo que llega al
+    # servicio lo ve aunque los tests de decimal no estuvieran.
+    ("K305", "Pow does not swap for a negative exponent (seen by the sweep)",
+     [(DECIMAL, "\tif neg {\n\t\t// El inverso:", "\tif false {\n\t\t// El inverso:")],
+     SWEEP_TESTS, "kill", "./", False),
+    ("K306", "The cross cancellation does not divide by g1 (seen by the sweep)",
+     [(DECIMAL, "z.Num().Mul(quo(n1, g1), quo(n2, g2))", "z.Num().Mul(n1, quo(n2, g2))")],
+     SWEEP_TESTS, "kill", "./", False),
+    ("K307", "The sweep comparator accepts a changed hash",
+     [("exact_sweep_test.go", "if g, ok := got[k]; !ok || g != w {", "if g, ok := got[k]; !ok || g != w && g == \"\" {")],
+     "^TestExactSweepComparatorSeesDifferences$", "kill", "./", False),
+    ("K308", "The sweep generator drops the cold records",
+     [("exact_sweep_test.go", "res[ckey] = cline", "_ = ckey; _ = cline")],
+     SWEEP_TESTS, "kill", "./", False),
 ]
 
 

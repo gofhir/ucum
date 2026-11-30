@@ -1,0 +1,16 @@
+# Plan 019, 3b: la tabla de códigos (2026-11-29), go run ./tools/costcodes
+# go1.27.2 darwin/arm64, Apple M4 Pro; la columna main es el mismo archivo en git archive main
+## branch
+CanonicalRat(1, '1000)                 median   22.033ms  range [21.746ms, 26.759ms]
+CanonicalRat(1, '1000.'1000.'1000.'1000.'1000) median  682.603ms  range [681.256ms, 686.722ms]
+CanonicalRat(1, '1000/'1000.'1000)     median   22.705ms  range [22.678ms, 22.984ms]
+CanonicalRat(1, Gb1000)                median   21.916ms  range [21.823ms, 22.112ms]
+Convert(1, W.'1000.rad-1000, B[W])     median   87.688ms  range [87.556ms, 88.118ms]
+CanonicalRat(1, Ym1000 x146)           median  1.081129s  range [1.066928s, 1.136166s]
+## main
+CanonicalRat(1, '1000)                 median    50.77ms  range [50.416ms, 54.486ms]
+CanonicalRat(1, '1000.'1000.'1000.'1000.'1000) median  1.798206s  range [1.795726s, 1.800475s]
+CanonicalRat(1, '1000/'1000.'1000)     median  133.063ms  range [132.636ms, 133.439ms]
+CanonicalRat(1, Gb1000)                median   51.041ms  range [50.847ms, 51.149ms]
+Convert(1, W.'1000.rad-1000, B[W])     median  159.292ms  range [157.916ms, 159.588ms]
+CanonicalRat(1, Ym1000 x146)           median  1.083449s  range [1.078005s, 1.088906s]
