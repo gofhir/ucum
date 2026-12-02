@@ -5,6 +5,7 @@ import (
 	"compress/gzip"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"hash/fnv"
 	"io"
@@ -26,8 +27,14 @@ import (
 //
 // Cada línea del dorado es un código y el hash de todo lo que las APIs dan para
 // él: los bits del float64, el numerador y el den exactos, el código de
-// salida y el texto del error. Para regenerarlo (solo con el código de
-// referencia): UCUM_SWEEP_WRITE=1 go test -run TestExactSweepGolden .
+// salida y el texto del error. Los float64 de las unidades especiales
+// (logarítmicas y demás, las que dan ErrNotRational) no entran: salen de math
+// trascendente y dependen de la plataforma. Medido (2026-12-01): contra el
+// dorado de main generado en darwin/arm64, el runner linux/amd64 de CI difería
+// en 22 líneas y darwin/amd64 (Rosetta) en 2, todas de unidades especiales; el
+// resto era idéntico. De esas unidades se hashean el código y el error.
+// Para regenerarlo (solo con el código de referencia):
+// UCUM_SWEEP_WRITE=1 go test -run TestExactSweepGolden .
 // Para ver el texto que se hashea: UCUM_SWEEP_SHOW='<clave>'.
 
 const (
@@ -171,22 +178,30 @@ func xsRecord(w io.Writer, svc ucum.Service, ex ucum.ExactService, code, partner
 		}
 		return r.Num().String() + "/" + r.Denom().String()
 	}
+	_, serr := ex.CanonicalRat(big.NewRat(1, 1), code)
+	special := errors.Is(serr, ucum.ErrNotRational)
+	bits := func(f float64) string {
+		if special {
+			return "special"
+		}
+		return fmt.Sprintf("%x", math.Float64bits(f))
+	}
 	canon, cerr := svc.Canonical(1, code)
 	// La primera llamada de un servicio nuevo también se compara.
-	fmt.Fprintf(w, "A %x %s %s\n", math.Float64bits(canon.Value), canon.Code, ferr(cerr))
+	fmt.Fprintf(w, "A %s %s %s\n", bits(canon.Value), canon.Code, ferr(cerr))
 	for _, v := range xsValues {
 		p, err := svc.Canonical(v, code)
-		fmt.Fprintf(w, "C %x %s %s\n", math.Float64bits(p.Value), p.Code, ferr(err))
+		fmt.Fprintf(w, "C %s %s %s\n", bits(p.Value), p.Code, ferr(err))
 		if cerr == nil {
 			f, err := svc.Convert(v, code, canon.Code)
-			fmt.Fprintf(w, "V %x %s\n", math.Float64bits(f), ferr(err))
+			fmt.Fprintf(w, "V %s %s\n", bits(f), ferr(err))
 		}
 		for _, other := range []string{partner, code} {
 			for _, op := range []func(a, b ucum.Pair) (ucum.Pair, error){svc.Multiply, svc.Divide} {
 				p, err := op(ucum.Pair{Value: v, Code: code}, ucum.Pair{Value: 3, Code: other})
-				fmt.Fprintf(w, "M %x %s %s\n", math.Float64bits(p.Value), p.Code, ferr(err))
+				fmt.Fprintf(w, "M %s %s %s\n", bits(p.Value), p.Code, ferr(err))
 				p, err = op(ucum.Pair{Value: 2.5, Code: other}, ucum.Pair{Value: v, Code: code})
-				fmt.Fprintf(w, "N %x %s %s\n", math.Float64bits(p.Value), p.Code, ferr(err))
+				fmt.Fprintf(w, "N %s %s %s\n", bits(p.Value), p.Code, ferr(err))
 			}
 		}
 	}
@@ -223,8 +238,9 @@ func xsLine(key string, svc ucum.Service, ex ucum.ExactService, code, partner st
 // xsSweep corre el barrido y devuelve clave -> hash. La clave dice el XML
 // (oficial u propio), el caché (hot: un servicio recorrido con otro orden y
 // otros hilos; cold: un servicio nuevo por código) y el código. Con heavy
-// corre los códigos pesados; si no, los demás.
-func xsSweep(t testing.TB, heavy bool) map[string]string {
+// corre los códigos pesados; si no, los demás. Con sample solo corre los de
+// la muestra (xsSampled).
+func xsSweep(t testing.TB, heavy, sample bool) map[string]string {
 	t.Helper()
 	res := make(map[string]string)
 	var mu sync.Mutex
@@ -246,6 +262,9 @@ func xsSweep(t testing.TB, heavy bool) map[string]string {
 				defer wg.Done()
 				for i := len(codes) - 1 - w; i >= 0; i -= workers {
 					code := codes[i]
+					if sample && !xsSampled(code) {
+						continue
+					}
 					partner := xsPartner(code)
 					key := xml + " hot " + code
 					line := xsLine(key, svc, ex, code, partner)
@@ -262,6 +281,27 @@ func xsSweep(t testing.TB, heavy bool) map[string]string {
 		wg.Wait()
 	}
 	return res
+}
+
+// xsSampled dice si code entra en la muestra de 1/16 que corre bajo -race. Va
+// por un hash del código: es determinista, y trae los hot y los cold de cada
+// código elegido.
+func xsSampled(code string) bool {
+	h := fnv.New32a()
+	h.Write([]byte(code))
+	return h.Sum32()%16 == 0
+}
+
+// xsSampleKeys deja de want las claves de los códigos de la muestra.
+func xsSampleKeys(want map[string]string) map[string]string {
+	out := make(map[string]string)
+	for k, v := range want {
+		// La clave es "xml hot|cold código".
+		if parts := strings.SplitN(k, " ", 3); len(parts) == 3 && xsSampled(parts[2]) {
+			out[k] = v
+		}
+	}
+	return out
 }
 
 func xsReadGolden(t testing.TB, path string) map[string]string {
@@ -334,7 +374,8 @@ func xsCompare(got, want map[string]string) []string {
 // xsRun barre, escribe o compara con el dorado, y comprueba que el dorado
 // tenga las claves que el generador no puede dejar de pedir.
 func xsRun(t *testing.T, heavy bool, path string, must []string) {
-	got := xsSweep(t, heavy)
+	sample := xsRace
+	got := xsSweep(t, heavy, sample)
 	if os.Getenv("UCUM_SWEEP_WRITE") == "1" {
 		xsWriteGolden(t, path, got)
 		t.Logf("golden written: %d lines", len(got))
@@ -342,6 +383,10 @@ func xsRun(t *testing.T, heavy bool, path string, must []string) {
 	}
 	want := xsReadGolden(t, path)
 	xsCheckCoverage(t, want, must)
+	if sample {
+		want = xsSampleKeys(want)
+		xsCheckCoverage(t, want, nil)
+	}
 	if bad := xsCompare(got, want); len(bad) > 0 {
 		n := len(bad)
 		if n > 10 {
@@ -374,6 +419,33 @@ func xsCheckCoverage(t *testing.T, want map[string]string, must []string) {
 		if _, ok := want[k]; !ok {
 			t.Errorf("golden lacks %q", k)
 		}
+	}
+}
+
+// La muestra de -race no puede quedar vacía ni ser todo el dorado, y trae los
+// dos lados de cada código. Corre sin -race: es la lógica de la muestra.
+func TestExactSweepSample(t *testing.T) {
+	want := xsReadGolden(t, xsGoldenPath)
+	s := xsSampleKeys(want)
+	if len(s)*32 < len(want) || len(s)*8 > len(want) {
+		t.Errorf("sample has %d of %d lines, want about 1/16", len(s), len(want))
+	}
+	hot, cold := 0, 0
+	for k := range want {
+		_, in := s[k]
+		if code := strings.SplitN(k, " ", 3)[2]; in != xsSampled(code) {
+			t.Fatalf("%q: in sample %v, sampled code %v", k, in, !in)
+		}
+	}
+	for k := range s {
+		if strings.Contains(k, " hot ") {
+			hot++
+		} else if strings.Contains(k, " cold ") {
+			cold++
+		}
+	}
+	if hot == 0 || hot != cold {
+		t.Errorf("sample has %d hot and %d cold lines, want equal and nonzero", hot, cold)
 	}
 }
 

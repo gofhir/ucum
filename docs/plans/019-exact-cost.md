@@ -1,6 +1,6 @@
 # 019 — el costo de los racionales exactos sin cota
 
-**Estado:** paso 9 del plan achicado (cierre), 2026-11-29. Code review convergido en la ronda 3 (§3k); implementación, desvíos y evidencia en §3j. `make check`, `make check-packages`, mutaciones completas y `make sweep-heavy` en verde; `make compare-java` sin cambios respecto del informe del 2026-11-03. La tercera ronda del plan con tope no convergió (§10); el usuario eligió el 2026-11-16 achicar el incremento (§3) y el 2026-11-17 la cancelación cruzada como algoritmo propio. El plan con tope (§3.1-§9 originales) queda como registro.
+**Estado:** paso 9 del plan achicado (cierre), 2026-11-29; PR #119, con la corrección del barrido tras el CI (§3l, 2026-12-02). Code review convergido en la ronda 3 (§3k); implementación, desvíos y evidencia en §3j. `make check`, `make check-packages`, mutaciones completas y `make sweep-heavy` en verde; `make compare-java` sin cambios respecto del informe del 2026-11-03. La tercera ronda del plan con tope no convergió (§10); el usuario eligió el 2026-11-16 achicar el incremento (§3) y el 2026-11-17 la cancelación cruzada como algoritmo propio. El plan con tope (§3.1-§9 originales) queda como registro.
 
 ## 1. Problema
 
@@ -402,6 +402,38 @@ el dorado; yo los confirmé leyendo el código y el dorado.
 | 2 | La cobertura de ±1000 no corre en ningún sitio automático: CI no define `UCUM_SWEEP_HEAVY`, `make check` la excluye y las mutaciones solo corren el barrido normal | a (media) | **Confirmado** por lectura de `ci.yml`, el Makefile y `mutations.py`. Job `Heavy sweep` en CI (`make sweep-heavy`, sin `-race`: el barrido normal, con las mismas goroutines, ya corre con él en Test) y `-timeout 30m` en el target |
 | 2 | Sin hallazgos; verificó los conteos de los dos dorados contra las claves reconstruidas del XML | b | — |
 | 3 | Sin hallazgos de severidad media o mayor; (a) corrió `make sweep-heavy` en su copia (136 s) | a, b | Converge |
+
+### 3l. Corrección tras el CI del PR #119 (2026-12-01 a 2026-12-02)
+
+El CI del PR #119 falló en los dos jobs de Test por `TestExactSweepGolden`: 22
+de 16820 líneas distintas del dorado, todas de unidades especiales (`B[W]`,
+`B[SPL]`, `[hp'_X]`…). No era la aritmética de la rama: el dorado de main
+generado con `GOARCH=amd64` (Rosetta) difería del de arm64 en 2 líneas
+(`[hp'_C]`, hot y cold) y la rama en esas mismas 2. Los float64 de las escalas
+especiales salen de math trascendente y dependen de la plataforma; todo lo
+exacto y los float64 de las demás unidades coincidían. Además, con `-race` el
+barrido tardaba 258 s en el runner (Test pasó de 1 min 20 s a 5 min 30 s).
+
+Corrección aprobada por el usuario el 2026-12-02, solo en tests y CI:
+- En una unidad especial (la que `CanonicalRat` rechaza con `ErrNotRational`)
+  el registro guarda el código y el error de las líneas float, sin los bits.
+- Con `-race` el barrido normal corre una muestra fija (FNV-32a del código
+  % 16 == 0, hot y cold): 9 s en local. `TestExactSweepSample` prueba la
+  muestra sin `-race`.
+- `make sweep` corre el barrido normal completo sin `-race` y luego
+  `sweep-heavy`; el job de CI pasa a llamarse «Sweep».
+- Dorados regenerados con el código de main. El pesado salió idéntico byte a
+  byte (sus códigos especiales ya daban error sin líneas float). El normal
+  de main generado con `GOARCH=amd64` es idéntico al de arm64.
+- Verificado en la rama: barrido normal y pesado nativos y con `GOARCH=amd64`.
+- Mutaciones del barrido ([evidencia](evidence/019-2026-12-02-sweep-mutations.txt)):
+  K303 y K304 sobreviven (equivalentes), K305-K312 mueren. K309 y K310 marcan
+  nada o todo como especial; K311 y K312 rompen la muestra. El runner no tiene
+  `-race`, así que «el barrido ignora el filtro» se probó a mano con `-race`
+  en una copia: falla («15814 of 1006 lines differ»).
+
+No se abrió otra ronda de code review (las tres ya se usaron): es una
+corrección de tests y CI, sin cambio de producción.
 
 ## 3. Cambio
 

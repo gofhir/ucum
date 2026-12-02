@@ -38,8 +38,15 @@ fmt:
 
 # Lo que hay que correr antes de dar algo por terminado. A diferencia de
 # `all`, no reescribe nada: falla si hay archivos sin formatear.
-# El barrido bit a bit de los códigos con exponentes ±1000: tarda minutos, por
-# eso no va en `check` (plan 019).
+# El barrido bit a bit contra el dorado de main (plan 019), completo y sin
+# -race: el normal y después el de los códigos con exponentes ±1000, que tarda
+# minutos y por eso no va en `check`. Con -race (`make race`, el job Test) el
+# normal corre solo una muestra.
+.PHONY: sweep
+sweep:
+	$(GO) test -count=1 -run '^TestExactSweepGolden$$' -v .
+	$(MAKE) sweep-heavy
+
 .PHONY: sweep-heavy
 sweep-heavy:
 	UCUM_SWEEP_HEAVY=1 $(GO) test -count=1 -timeout 30m -run '^TestExactSweepHeavyGolden$$' -v .
