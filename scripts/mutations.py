@@ -1237,6 +1237,20 @@ MUTATIONS = [
     ("K308", "The sweep generator drops the cold records",
      [("exact_sweep_test.go", "res[ckey] = cline", "_ = ckey; _ = cline")],
      SWEEP_TESTS, "kill", "./", False),
+    # Los float64 de las unidades especiales no entran en el dorado (dependen de
+    # la plataforma) y la muestra de -race (xsSampled) es testable sin -race.
+    ("K309", "The sweep marks no code as special",
+     [("exact_sweep_test.go", "special := errors.Is(serr, ucum.ErrNotRational)", "special := errors.Is(serr, ucum.ErrNotRational) && false")],
+     SWEEP_TESTS, "kill", "./", False),
+    ("K310", "The sweep marks every code as special",
+     [("exact_sweep_test.go", "special := errors.Is(serr, ucum.ErrNotRational)", "special := errors.Is(serr, ucum.ErrNotRational) || true")],
+     SWEEP_TESTS, "kill", "./", False),
+    ("K311", "The -race sample is empty",
+     [("exact_sweep_test.go", "return h.Sum32()%16 == 0", "return false")],
+     "^TestExactSweepSample$", "kill", "./", False),
+    ("K312", "The -race sample keeps every golden key",
+     [("exact_sweep_test.go", "&& xsSampled(parts[2]) {", "&& true {")],
+     "^TestExactSweepSample$", "kill", "./", False),
 ]
 
 

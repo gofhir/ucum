@@ -1,0 +1,10 @@
+K303 survive
+K304 survive
+K305 kill
+K306 kill
+K307 kill
+K308 kill
+K309 kill
+K310 kill
+K311 kill
+K312 kill
