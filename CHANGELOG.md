@@ -1,5 +1,12 @@
 # Changelog
 
+## [4.5.4](https://github.com/gofhir/ucum/compare/v4.5.3...v4.5.4) (2026-12-02)
+
+
+### Performance Improvements
+
+* cut the cost of exact multiplication, division and powers ([33b9bdf](https://github.com/gofhir/ucum/commit/33b9bdf19009521ab695e44cd2751fdc92a4c750))
+
 ## [4.5.3](https://github.com/gofhir/ucum/compare/v4.5.2...v4.5.3) (2026-11-17)
 
 
