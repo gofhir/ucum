@@ -17,6 +17,11 @@ import (
 // Each of them maps values onto a canonical scale and combines them there. The
 // exact rational path is preferred and rounds once at the end; the float64
 // handlers are the fallback for the scales that have no rational form.
+//
+// Todo método que expande un código revisa antes su cota (bound.go): un código
+// sobre ucumerr.MaxValueBits es ucumerr.ErrValueTooLarge, antes de cualquier
+// aritmética. Multiply y Divide revisan además el código que componen contra el
+// doble de esa cota.
 
 // Canonical returns the canonical (base-unit) form of a value+code pair.
 func (s *Service) Canonical(value float64, code string) (Pair, error) {
@@ -40,7 +45,7 @@ func (s *Service) canonicalScalar(value float64, code string) (float64, *model.C
 		mapped, err := s.toCanonicalRat(t, code, rv)
 		switch {
 		case err == nil:
-			out, err := roundRat(mapped.Mul(mapped, can.Value.Rat()))
+			out, err := roundRat(decimal.MulRat(mapped, mapped, can.Value.Rat()))
 			if err != nil {
 				return 0, nil, valueError(err, value, code, true)
 			}
@@ -104,8 +109,12 @@ func (s *Service) canonicalParts(code string) (*expr.Term, *model.Canonical, err
 	return t, can, nil
 }
 
-// canonicalOf es la forma canónica de un código ya analizado.
+// canonicalOf es la forma canónica de un código ya analizado, si su cota cabe en
+// MaxValueBits. Es el punto común de todo código de quien llama que se expande.
 func (s *Service) canonicalOf(t *expr.Term) (*model.Canonical, error) {
+	if err := s.checkBound(t, ucumerr.MaxValueBits); err != nil {
+		return nil, err
+	}
 	return s.canonicalizeTerm(t, s.specialContextOf(t), 0)
 }
 
@@ -229,7 +238,7 @@ func (s *Service) Convert(value float64, from, to string) (float64, error) {
 	}
 
 	// Step 2: Multiplicative conversion, exact factor with a single rounding.
-	result = decimal.MulExact(result, new(big.Rat).Quo(srcCan.Value.Rat(), dstCan.Value.Rat()))
+	result = decimal.MulExact(result, decimal.QuoRat(new(big.Rat), srcCan.Value.Rat(), dstCan.Value.Rat()))
 
 	// Step 3: If dest is special, convert from canonical.
 	if dstUse := s.specialUseForTerm(dstTerm); dstUse != nil {
@@ -293,12 +302,8 @@ func (s *Service) combine(v1, v2 Pair, op expr.Operator) (Pair, error) {
 	}
 
 	sign := 1
-	factor := can1.Value.Rat()
 	if div {
 		sign = -1
-		factor.Quo(factor, can2.Value.Rat())
-	} else {
-		factor.Mul(factor, can2.Value.Rat())
 	}
 	units, err := mergeUnitLists(can1.Units, can2.Units, sign)
 	if err != nil {
@@ -320,15 +325,20 @@ func (s *Service) combine(v1, v2 Pair, op expr.Operator) (Pair, error) {
 			if m2.Sign() == 0 {
 				return Pair{}, zeroDivisorValue(v2)
 			}
-			m1.Quo(m1, m2)
+			decimal.QuoRat(m1, m1, m2)
 		} else {
-			m1.Mul(m1, m2)
+			decimal.MulRat(m1, m1, m2)
 		}
-		m1.Mul(m1, factor)
-		if p, ok := s.productResult(t1, t2, div, m1, code); ok {
+		p, ok, err := s.productResult(t1, t2, div, m1, can1, can2, code)
+		if err != nil {
+			return Pair{}, ucumerr.Validation(v1.Code, fmt.Errorf("%s %s %s: %w", v1.Code, combineOp(div), v2.Code, err))
+		}
+		if ok {
 			return p, nil
 		}
-		out, err := roundRat(m1)
+		// El factor de la multiplicación o el cociente de las formas canónicas se calcula solo
+		// aquí: el camino del código compuesto no lo necesita (productResult).
+		out, err := roundRat(decimal.MulRat(m1, m1, canonicalFactor(can1, can2, div)))
 		if err != nil {
 			return Pair{}, ucumerr.Validation(v1.Code, combineError(err, v1, v2, div, true))
 		}
@@ -338,7 +348,7 @@ func (s *Service) combine(v1, v2 Pair, op expr.Operator) (Pair, error) {
 	case err != nil:
 		// Escala no racional, operandos finitos: por float64, con el rango
 		// verificado.
-		out, err := s.combineFloat(t1, t2, v1, v2, div, factor)
+		out, err := s.combineFloat(t1, t2, v1, v2, div, canonicalFactor(can1, can2, div))
 		if err != nil {
 			return Pair{}, err
 		}
@@ -358,7 +368,17 @@ func (s *Service) combine(v1, v2 Pair, op expr.Operator) (Pair, error) {
 		}
 		combined = val1 / val2
 	}
-	return Pair{Value: decimal.MulExact(combined, factor), Code: code}, nil
+	return Pair{Value: decimal.MulExact(combined, canonicalFactor(can1, can2, div)), Code: code}, nil
+}
+
+// canonicalFactor es el valor de la forma canónica del resultado de v1 op v2.
+// Es la multiplicación o el cociente de las de los operandos; can2 no es cero
+// si div.
+func canonicalFactor(can1, can2 *model.Canonical, div bool) *big.Rat {
+	if div {
+		return decimal.QuoRat(new(big.Rat), can1.Value.Rat(), can2.Value.Rat())
+	}
+	return decimal.MulRat(new(big.Rat), can1.Value.Rat(), can2.Value.Rat())
 }
 
 // checkOperandValues verifica que cada operando finito exista en su escala: un

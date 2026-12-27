@@ -1,6 +1,7 @@
 package ucum_test
 
 import (
+	"errors"
 	"fmt"
 	"math"
 	"math/big"
@@ -9,6 +10,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/gofhir/ucum/v4"
 	"github.com/gofhir/ucum/v4/internal/essence"
@@ -36,9 +38,14 @@ import (
 //
 // Los tamaños (8 y 16) los fija el código de hoy: a n = 20 expandir cuesta
 // 0.7 s sin caché, n = 30 serían 12 minutos, y n = 16 cuesta unos 40 ms. Por
-// eso los valores de n = 30 y n = 200 solo se piden cuando la medición dio
-// lineal (dagSize); si no, esos tests bajan a n = 8 para fallar por razón y no
-// colgar la corrida.
+// eso los valores de n = 16 solo se piden cuando la medición dio lineal
+// (dagSize); si no, esos tests bajan a n = 8 para fallar por razón y no colgar
+// la corrida.
+//
+// Plan 024: la cota estática no ve las cancelaciones. [e_i] = 2·[e_{i+1}]/[e_{i+1}]
+// vale 2 en cada nivel, pero su cota crece como 2^n, y n = 17 ya pasa de
+// MaxValueBits; por eso estos DAG no pasan de n = 16 (cota de unos 850 000
+// bits; con dos juntos, n = 15) y los de n mayor son un rechazo, no un valor (TestDagDeepChainIsRejected).
 
 const (
 	dagSmall    = 8
@@ -212,7 +219,8 @@ func TestDagFirstCanonicalCostIsLinear(t *testing.T) {
 		t.Fatalf("first Canonical(1, [e_0]) allocations n=%d vs n=%d: ratio %.1f, want at most %.0f (linear); the work doubles per level",
 			dagLarge, dagSmall, r, dagMaxRatio)
 	}
-	// Con el costo lineal ya medido, n = 50 y n = 100 son baratos.
+	// Con el costo lineal ya medido, n = 12 y n = 16 son baratos; la razón de 4
+	// niveles separa lo lineal (1.3) de lo que se duplica por nivel (16).
 	m := func(n int) uint64 {
 		xml := dagOfficialXML(t, dagEUnits(n, "2"))
 		return dagMinMallocs(2, func() func() {
@@ -220,9 +228,9 @@ func TestDagFirstCanonicalCostIsLinear(t *testing.T) {
 			return func() { _, _ = svc.Canonical(1, "[e_0]") }
 		})
 	}
-	a, b := m(50), m(100)
+	a, b := m(12), m(16)
 	if r := float64(b) / float64(a); r > dagMaxRatio {
-		t.Errorf("first Canonical allocations n=100 vs n=50: ratio %.2f, want at most %.0f", r, dagMaxRatio)
+		t.Errorf("first Canonical allocations n=16 vs n=12: ratio %.2f, want at most %.0f", r, dagMaxRatio)
 	}
 }
 
@@ -235,7 +243,7 @@ func TestDagPiRootLoadCostIsLinear(t *testing.T) {
 		t.Fatalf("New allocations with [pi] = [e_0], n=%d vs n=%d: ratio %.1f, want at most %.0f (linear)",
 			dagLarge, dagSmall, r, dagMaxRatio)
 	}
-	for _, n := range []int{30, 200} {
+	for _, n := range []int{12, 16} {
 		svc := dagService(t, tanCustomXML("[e_0]", "1", false, dagEUnitsOn(n, "2", "rad")))
 		// [pi] vale 2: basta con que la carga termine y el DAG responda.
 		if got, err := svc.Canonical(1, "[e_0]"); err != nil || got != (ucum.Pair{Value: 2, Code: "1"}) {
@@ -246,7 +254,7 @@ func TestDagPiRootLoadCostIsLinear(t *testing.T) {
 
 // 4.1: el valor es 2 y adimensional (2·(v/v) = 2 por nivel) en todas las vías.
 func TestDagValuesAreTwoAndDimensionless(t *testing.T) {
-	for _, want := range []int{30, 200} {
+	for _, want := range []int{12, 15} {
 		n := dagSize(t, want)
 		t.Run(fmt.Sprintf("n=%d", n), func(t *testing.T) {
 			xml := dagOfficialXML(t, dagEUnits(n, "2"))
@@ -490,7 +498,7 @@ func TestDagOfficialUnitsColdEqualsHot(t *testing.T) {
 // 4.5: muchas goroutines canonicalizan el DAG y las unidades del XML a la vez
 // sobre un servicio compartido y frío. Con -race detecta un caché sin sincronía.
 func TestDagConcurrentCanonicalization(t *testing.T) {
-	n := dagSize(t, 30)
+	n := dagSize(t, 15)
 	const d = 6
 	xml := dagOfficialXML(t, dagEUnits(n, "2")+dagDUnits(d))
 	codes := dagOfficialCodes(t)
@@ -630,5 +638,46 @@ func TestDagCycleErrorNamesAUnitOfTheCycle(t *testing.T) {
 				t.Errorf("order %v: Canonical(1, %q) error = %v, want it to contain %q", order, code, err, msg)
 			}
 		}
+	}
+}
+
+// Plan 024: una cadena de 200 niveles tiene una cota de 2^200 (saturada): se
+// rechaza sin expandir, con ErrValueTooLarge, desde Canonical y desde New con
+// [pi] = [e_0]. La cota memoizada es lineal en n (200 átomos); sin la memoria
+// serían 2^200 visitas, así que el test se cuelga o falla por tiempo. El
+// presupuesto es de asignaciones, que son deterministas, y de un segundo de
+// pared, que solo falla si el cálculo se duplica por nivel.
+func TestDagDeepChainIsRejected(t *testing.T) {
+	const n = 200
+	start := time.Now()
+	svc := dagService(t, dagOfficialXML(t, dagEUnits(n, "2")))
+	var err error
+	mallocs := dagMallocs(func() { _, err = svc.Canonical(1, "[e_0]") })
+	if !errors.Is(err, ucum.ErrValueTooLarge) {
+		t.Fatalf("Canonical(1, [e_0]) error = %v, want ErrValueTooLarge", err)
+	}
+	// Lineal: unos cientos de asignaciones por nivel como mucho.
+	if mallocs > 100*n {
+		t.Errorf("Canonical of the 200-level chain made %d allocations, want at most %d (linear)", mallocs, 100*n)
+	}
+	// El nivel 100 también se rechaza, con la cota de [e_101] ya memoizada.
+	if _, err := svc.Canonical(1, "[e_100]"); !errors.Is(err, ucum.ErrValueTooLarge) {
+		t.Errorf("Canonical(1, [e_100]) error = %v, want ErrValueTooLarge", err)
+	}
+	// La cola chica de la misma cadena sigue valiendo: [e_199] tiene un nivel
+	// y [e_190] diez, y sus cotas caben.
+	if got, err := svc.Canonical(1, "[e_199]"); err != nil || got != (ucum.Pair{Value: 2, Code: "1"}) {
+		t.Errorf("Canonical(1, [e_199]) = (%v, %v), want 2 dimensionless", got, err)
+	}
+	if got, err := svc.Canonical(1, "[e_190]"); err != nil || got != (ucum.Pair{Value: 2, Code: "1"}) {
+		t.Errorf("Canonical(1, [e_190]) = (%v, %v), want 2 dimensionless", got, err)
+	}
+
+	_, err = ucum.NewFromReader(strings.NewReader(tanCustomXML("[e_0]", "1", false, dagEUnitsOn(n, "2", "rad"))))
+	if !errors.Is(err, ucum.ErrValueTooLarge) {
+		t.Errorf("NewFromReader with [pi] = [e_0] and 200 levels: error = %v, want ErrValueTooLarge", err)
+	}
+	if d := time.Since(start); d > time.Second {
+		t.Errorf("rejecting the 200-level chain took %v, want well under a second (the bound is memoized)", d)
 	}
 }

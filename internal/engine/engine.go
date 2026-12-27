@@ -10,11 +10,14 @@
 package engine
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"math/big"
 	"strings"
 	"sync"
+
+	"github.com/gofhir/ucum/v4/internal/decimal"
 
 	"github.com/gofhir/ucum/v4/internal/essence"
 	"github.com/gofhir/ucum/v4/internal/expr"
@@ -49,6 +52,11 @@ type Service struct {
 	// are the expressions of the definitions, never a caller's input. Its values
 	// are never mutated: they are read only through model.Canonical.Clone.
 	defCanonical sync.Map // map[string]*model.Canonical
+
+	// atomBounds memoiza la cota de cada átomo definido (bound.go). La clave es la
+	// unidad y no su código: un XML propio puede dar el mismo Code a dos. Como en
+	// defCanonical, las claves son del XML, nunca de quien llama.
+	atomBounds sync.Map // map[*model.Unit]int64
 
 	// baseByCode indexes the seven base units, and arbitraryBases gives every
 	// arbitrary unit its own dimension. Both are populated once at construction
@@ -140,7 +148,11 @@ func New(r io.Reader, insensitive bool) (*Service, error) {
 		handlers:        handlers,
 		maxDepth:        len(m.DefinedUnits),
 	}
-	s.halfPi = s.halfPiOfPi()
+	// [pi] es la única definición que New expande: una sobre la cota falla aquí,
+	// y no al canonicalizar como las demás definiciones rotas.
+	if s.halfPi, err = s.halfPiOfPi(); err != nil {
+		return nil, fmt.Errorf("ucum: %w", err)
+	}
 	return s, nil
 }
 
@@ -219,15 +231,20 @@ const unityDisplayName = "(unity)"
 // [pi], o su valor canónico no es un número sin dimensión (unidad "1") y
 // positivo. [pi] se busca por su código porque es la constante que la propia
 // definición de deg nombra (2 [pi].rad/360); math.Pi no coincide con el XML (el
-// borde de dos float64 vecinos depende de eso). Se llama una vez, en New.
-func (s *Service) halfPiOfPi() *big.Rat {
+// borde de dos float64 vecinos depende de eso). Se llama una vez, en New. El
+// único error que devuelve es ucumerr.ErrValueTooLarge, de un [pi] sobre la
+// cota; los demás (una definición rota, un ciclo) son nil, como siempre.
+func (s *Service) halfPiOfPi() (*big.Rat, error) {
 	can, err := s.canonicalOfDefinition("[pi]")
+	if errors.Is(err, ucumerr.ErrValueTooLarge) {
+		return nil, err
+	}
 	if err != nil || can == nil || len(can.Units) != 0 {
-		return nil
+		return nil, nil //nolint:nilerr // sin chequeo: el error de una definición rota no es de New.
 	}
 	pi := can.Value.Rat()
 	if pi.Sign() <= 0 {
-		return nil
+		return nil, nil
 	}
-	return pi.Quo(pi, big.NewRat(2, 1))
+	return decimal.QuoRat(pi, pi, big.NewRat(2, 1)), nil
 }

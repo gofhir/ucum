@@ -140,7 +140,7 @@ func (s Use) ToCanonicalExact(v float64) (*big.Rat, bool) {
 			return nil, false
 		}
 		// Sin pasar por ToCanonicalRat, que copia v antes de multiplicar.
-		return rh.toCanonicalRat(r.Mul(r, s.Alpha.Rat())), true
+		return rh.toCanonicalRat(decimal.MulRat(r, r, s.Alpha.Rat())), true
 	}
 	h, ok := s.Handler.(logHandler)
 	if !ok {
@@ -165,8 +165,8 @@ func (s Use) ToCanonicalNear(v float64) (*big.Rat, bool) {
 		if r == nil {
 			return nil, false
 		}
-		r.Mul(r, s.Alpha.Rat())
-		return r.Mul(r, r), true
+		decimal.MulRat(r, r, s.Alpha.Rat())
+		return decimal.MulRat(r, r, r), true
 	case logHandler:
 		if r, ok := s.ToCanonicalExact(v); ok {
 			return r, true
@@ -189,7 +189,7 @@ func (s Use) ToCanonicalRat(v *big.Rat) (*big.Rat, bool) {
 	if !ok {
 		return nil, false
 	}
-	return rh.toCanonicalRat(new(big.Rat).Mul(v, s.Alpha.Rat())), true
+	return rh.toCanonicalRat(decimal.MulRat(new(big.Rat), v, s.Alpha.Rat())), true
 }
 
 // FromCanonicalRat is fromCanonical without rounding. It reports false when the
@@ -199,7 +199,7 @@ func (s Use) FromCanonicalRat(v *big.Rat) (*big.Rat, bool) {
 	if !ok {
 		return nil, false
 	}
-	return new(big.Rat).Quo(rh.fromCanonicalRat(v), s.Alpha.Rat()), true
+	return decimal.QuoRat(new(big.Rat), rh.fromCanonicalRat(v), s.Alpha.Rat()), true
 }
 
 // HasValue reports whether v is a value of the scaled special scale, as opposed
@@ -290,12 +290,12 @@ func LogToLog(src, dst Use, v, l float64) (*big.Rat, bool) {
 	// también, porque toda referencia de UCUM es una potencia de 10.
 	ks, kd := new(big.Rat).SetFloat64(hs.slope()), new(big.Rat).SetFloat64(hd.slope())
 	r := new(big.Rat).SetFloat64(v)
-	r.Mul(r, new(big.Rat).Quo(src.Alpha.Rat(), dst.Alpha.Rat()))
-	r.Mul(r, ks)
-	r.Quo(r, kd)
+	decimal.MulRat(r, r, decimal.QuoRat(new(big.Rat), src.Alpha.Rat(), dst.Alpha.Rat()))
+	decimal.MulRat(r, r, ks)
+	decimal.QuoRat(r, r, kd)
 	offset := new(big.Rat).SetFloat64(l)
-	offset.Quo(offset, kd)
-	offset.Quo(offset, dst.Alpha.Rat())
+	decimal.QuoRat(offset, offset, kd)
+	decimal.QuoRat(offset, offset, dst.Alpha.Rat())
 	return r.Add(r, offset), true
 }
 
@@ -499,8 +499,8 @@ func (h logHandler) integerExponent(v float64, alpha decimal.Decimal, alphaF, ma
 			return 0, false
 		}
 		e := decimal.RatFromFloat(v)
-		e.Mul(e, alpha.Rat())
-		e.Quo(e, new(big.Rat).SetFloat64(h.expDivisor))
+		decimal.MulRat(e, e, alpha.Rat())
+		decimal.QuoRat(e, e, new(big.Rat).SetFloat64(h.expDivisor))
 		if !e.IsInt() || !e.Num().IsInt64() {
 			return 0, false
 		}
@@ -547,7 +547,7 @@ func (h logHandler) splitPower(x float64) (*big.Rat, bool) {
 		return nil, false
 	}
 	r := h.powerInto(new(big.Rat), n)
-	return r.Mul(r, decimal.RatFromFloat(math.Pow(h.base, e-n))), true
+	return decimal.MulRat(r, r, decimal.RatFromFloat(math.Pow(h.base, e-n))), true
 }
 
 func (h logHandler) fromCanonical(v float64) float64 {

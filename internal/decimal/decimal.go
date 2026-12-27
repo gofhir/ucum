@@ -240,28 +240,15 @@ const crossWords = 64
 // useCross dice si x*y o x/y se hace con la cancelación cruzada. El tamaño de un
 // operando es el mayor número de palabras de su numerador y su den; el
 // de la operación, el mayor de los dos. La cancelación cruzada se usa si el
-// tamaño llega a crossWords y la forma es una de las que gana:
-//
-//   - asimétrica (un operando de una palabra): gana si el operando grande es una
-//     fracción; con un entero grande no gana en ningún tamaño medido, porque
-//     big.Rat no tiene nada que reducir;
-//   - equilibrada (el resto): gana si los dos son fracciones; con algún entero
-//     la ganancia no pasa de 1.15, que no justifica el camino.
-//
-// Lo demás va a big.Rat.
+// tamaño llega a crossWords y alguno de los dos es una fracción: con dos
+// enteros big.Rat no tiene nada que reducir y la vía cruzada no gana. Un
+// entero por una fracción hace en cruz un solo MCD entre el entero y el den,
+// más chico que el del cálculo completo de big.Rat (024 §0a.2).
 func useCross(x, y *big.Rat) bool {
-	wx, wy := words(x), words(y)
-	if max(wx, wy) < crossWords {
+	if max(words(x), words(y)) < crossWords {
 		return false
 	}
-	if min(wx, wy) <= 1 {
-		large := x
-		if wy > wx {
-			large = y
-		}
-		return !large.IsInt()
-	}
-	return !x.IsInt() && !y.IsInt()
+	return !x.IsInt() || !y.IsInt()
 }
 
 // words es el tamaño de x en palabras: el mayor de su numerador y su
@@ -377,6 +364,18 @@ func (d Decimal) Float64() float64 {
 func (d Decimal) Rat() *big.Rat {
 	return new(big.Rat).Set(d.val)
 }
+
+// RatBits es el tamaño de x en bits: los de su numerador más los de su den,
+// con 1 para el den de un entero. No asigna memoria, y no mira el signo.
+func RatBits(x *big.Rat) int64 {
+	if x.IsInt() {
+		return int64(x.Num().BitLen()) + 1
+	}
+	return int64(x.Num().BitLen()) + int64(x.Denom().BitLen())
+}
+
+// Bits es el tamaño de d en bits, el de RatBits.
+func (d Decimal) Bits() int64 { return RatBits(d.val) }
 
 // RatFromFloat converts v to an exact rational. It returns nil for NaN and the
 // infinities, which have no rational representation.
@@ -512,4 +511,24 @@ func (d Decimal) String() string {
 		return d.val.Num().String()
 	}
 	return d.val.FloatString(10)
+}
+
+// MulRat deja en z la multiplicación x*y, con la cancelación cruzada cuando conviene
+// (useCross). A diferencia de mulInto, acepta que z sea x o y: en ese caso
+// calcula en un big.Rat nuevo y lo copia.
+func MulRat(z, x, y *big.Rat) *big.Rat {
+	if z == x || z == y {
+		return z.Set(mulInto(new(big.Rat), x, y))
+	}
+	return mulInto(z, x, y)
+}
+
+// QuoRat deja en z el cociente x/y, con la cancelación cruzada cuando conviene.
+// Como MulRat, acepta que z sea x o y. Divide por cero como big.Rat.Quo
+// (pánico); los llamadores ya descartaron el cero.
+func QuoRat(z, x, y *big.Rat) *big.Rat {
+	if z == x || z == y {
+		return z.Set(divInto(new(big.Rat), x, y))
+	}
+	return divInto(z, x, y)
 }

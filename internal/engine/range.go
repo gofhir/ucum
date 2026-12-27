@@ -202,7 +202,7 @@ func (x scalar) log10Times(factor *big.Rat) (sign, l float64) {
 func (x scalar) directTimes(factor *big.Rat) float64 {
 	if !isOne(factor) {
 		if r, ok := x.exactPower(); ok {
-			out, _ := r.Mul(r, factor).Float64()
+			out, _ := decimal.MulRat(r, r, factor).Float64()
 			return out
 		}
 	}
@@ -216,7 +216,7 @@ func (x scalar) linearTimes(factor *big.Rat) (float64, error) {
 		// Donde la vía log10 perdería cifras, el valor exacto, si lo hay.
 		if math.Abs(l) <= maxExactResultLog10 {
 			if r := x.rat(); r != nil {
-				return roundRat(r.Mul(r, factor))
+				return roundRat(decimal.MulRat(r, r, factor))
 			}
 		}
 		return fromLog10(sign, l)
@@ -294,7 +294,7 @@ var smallestNormalLog10 = math.Log10(smallestNormal)
 func exactTimes(x scalar, factor *big.Rat) *big.Rat {
 	r := x.rat()
 	if r != nil {
-		return r.Mul(r, factor)
+		return decimal.MulRat(r, r, factor)
 	}
 	if factor.Sign() == 0 {
 		return new(big.Rat)
@@ -405,11 +405,11 @@ func combineScalars(x1, x2 scalar, div bool, factor *big.Rat) (float64, error) {
 	if math.Abs(l1+l2+decimal.Log10Rat(factor)) <= maxExactResultLog10 {
 		if r1, r2 := x1.rat(), x2.rat(); r1 != nil && r2 != nil {
 			if div {
-				r1.Quo(r1, r2)
+				decimal.QuoRat(r1, r1, r2)
 			} else {
-				r1.Mul(r1, r2)
+				decimal.MulRat(r1, r1, r2)
 			}
-			return roundRat(r1.Mul(r1, factor))
+			return roundRat(decimal.MulRat(r1, r1, factor))
 		}
 	}
 	return scalar{sign: s1 * s2, l10: l1 + l2, log: true}.linearTimes(factor)
@@ -439,11 +439,11 @@ func exactDirect(x1, x2 scalar, div bool, factor *big.Rat) (out float64, exact b
 		return 0, false, nil
 	}
 	if div {
-		r1.Quo(r1, r2)
+		decimal.QuoRat(r1, r1, r2)
 	} else {
-		r1.Mul(r1, r2)
+		decimal.MulRat(r1, r1, r2)
 	}
-	out, err = roundRat(r1.Mul(r1, factor))
+	out, err = roundRat(decimal.MulRat(r1, r1, factor))
 	return out, true, err
 }
 
@@ -453,7 +453,7 @@ func exactDirect(x1, x2 scalar, div bool, factor *big.Rat) (out float64, exact b
 // valor (toDestination).
 func (s *Service) convertFloat(value float64, p convertParts) (float64, error) {
 	srcUse, dstUse := s.specialUseForTerm(p.srcTerm), s.specialUseForTerm(p.dstTerm)
-	factor := new(big.Rat).Quo(p.srcCan.Value.Rat(), p.dstCan.Value.Rat())
+	factor := decimal.QuoRat(new(big.Rat), p.srcCan.Value.Rat(), p.dstCan.Value.Rat())
 	fail := func(err error) (float64, error) {
 		return 0, ucumerr.Conversion(p.from, p.to, valueError(err, value, p.from, false))
 	}

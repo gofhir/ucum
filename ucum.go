@@ -17,6 +17,13 @@ import (
 
 // Service is the main interface for UCUM operations.
 type Service interface {
+	// Validate and Analyze read the syntax of a code and do not expand it, so
+	// they accept a code above MaxValueBits. Every method below that expands a
+	// code gives ErrValueTooLarge, before any arithmetic, for a code whose bound
+	// (the sum over its symbols; see MaxValueBits) is above MaxValueBits, in a
+	// ValidationError or a ConversionError; each side of Convert and
+	// IsComparable is bounded alone. It rejects some codes that would reduce to
+	// a small value, such as "'1000/'1000.'1000".
 	Validate(code string) error
 	ValidateInProperty(code, property string) error
 	Canonical(value float64, code string) (Pair, error)
@@ -28,6 +35,10 @@ type Service interface {
 	// the same atom into its smaller prefix: 12 cm times 3 cm is 36 cm2, and
 	// 2 cm times 2 m is 400 cm2. An operand with a special or an arbitrary unit,
 	// or a value that is not finite, gives the result in canonical units.
+	//
+	// Each operand is bounded by MaxValueBits, and the code composed for the
+	// result by twice that, since merging two prefixes of the same atom can build
+	// a code larger than either operand; above that the error is ErrValueTooLarge.
 	Multiply(v1, v2 Pair) (Pair, error)
 	Divide(v1, v2 Pair) (Pair, error)
 }
@@ -170,26 +181,44 @@ type ExactService interface {
 	// is special, and with an error if the units are not commensurable. The
 	// result can be cached and composed by the caller. Errors come in the order
 	// of Convert: the syntax of from, the syntax of to, then the expansion of
-	// from and of to; ErrNotLinear is decided before either expansion.
+	// from and of to; ErrNotLinear is decided before either expansion. A code
+	// above MaxValueBits is ErrValueTooLarge, each side alone, after ErrNotLinear.
 	ConversionFactor(from, to string) (*big.Rat, error)
 
 	// ConvertRat converts an exact value between units, including the affine
 	// temperature scales. It fails with ErrNotRational when the mapping has no
-	// exact rational form. A nil value is reported first; the unit errors then
-	// follow the order of ConversionFactor.
+	// exact rational form. A nil value is reported first, then a value above
+	// MaxInputBits bits (size of the numerator plus size of the denominator):
+	// ErrValueTooLarge, which names the function and is no ConversionError or
+	// ValidationError, and which wins over every code error, a division by zero
+	// and ErrNotRational. The unit errors then follow the order of
+	// ConversionFactor, and a code above MaxValueBits is ErrValueTooLarge.
 	ConvertRat(value *big.Rat, from, to string) (*big.Rat, error)
 
 	// CanonicalRat returns the exact canonical (base-unit) form of a value.
-	// It fails with ErrNotRational under the same conditions as ConvertRat.
+	// It fails with ErrNotRational under the same conditions as ConvertRat, and
+	// with ErrValueTooLarge for a value above MaxInputBits bits (checked right
+	// after nil, before the code) or a code above MaxValueBits, as ConvertRat.
 	CanonicalRat(value *big.Rat, code string) (RatPair, error)
 }
 
 // New creates a Service using the embedded ucum-essence.xml definitions.
+//
+// It expands [pi] to know where a tangent scale ends, and that is the only
+// definition it expands: a [pi] whose bound is above MaxValueBits makes New
+// return an error for which errors.Is(err, ErrValueTooLarge) is true. It is not
+// a ValidationError or a ConversionError: those belong to the methods of Service,
+// and New reports the definitions, not a code. A broken definition of any other
+// unit is found when it is canonicalized.
 func New() (Service, error) {
 	return engine.New(nil, false)
 }
 
 // NewFromReader creates a Service loading definitions from a custom source.
+// Like New, it returns an error that matches ErrValueTooLarge (and is not a
+// ValidationError) for a [pi] above MaxValueBits. A
+// definition whose bound is above it, which a deep chain of definitions that
+// cancel can reach, fails when it is expanded; see MaxValueBits.
 func NewFromReader(r io.Reader) (Service, error) {
 	return engine.New(r, false)
 }

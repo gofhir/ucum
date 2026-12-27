@@ -7,6 +7,7 @@ import (
 	"math/big"
 
 	"github.com/gofhir/ucum/v4"
+	"github.com/gofhir/ucum/v4/internal/decimal"
 )
 
 // Quantity is the part of a FHIR Quantity this package can reason about.
@@ -97,6 +98,32 @@ func checkFinite(qs ...Quantity) error {
 	return nil
 }
 
+// checkInputSize rechaza una cantidad cuyo Exact pasa de ucum.MaxInputBits
+// (ucum.ErrValueTooLarge). Un Value es un float64 y no pasa de unos 2 100 bits.
+// Corre después de checkSystems y checkFinite, que son de la cantidad y baratos,
+// y antes de todo código. Como ErrNilValue nombra la función y no viene en un
+// ConversionError ni en un ValidationError. Con dos cantidades se miran las dos
+// antes de elegir el camino, así que el error no depende del orden.
+func checkInputSize(fn string, qs ...Quantity) error {
+	for _, q := range qs {
+		if q.Exact != nil {
+			if err := checkRatSize(fn, q.Exact); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// checkRatSize es el tope de ucum.MaxInputBits para un racional: bits del
+// numerador más bits del den, con 1 para el de un entero.
+func checkRatSize(fn string, r *big.Rat) error {
+	if n := decimal.RatBits(r); n > ucum.MaxInputBits {
+		return fmt.Errorf("fhir: %s: %w: %d bits, the most is %d", fn, ucum.ErrValueTooLarge, n, ucum.MaxInputBits)
+	}
+	return nil
+}
+
 // usesUCUM reports whether the quantity's system is UCUM, treating the empty
 // string as UCUM.
 func (q Quantity) usesUCUM() bool {
@@ -158,7 +185,11 @@ func NewComparatorWith(svc ucum.ExactService) *Comparator {
 // exact canonical value.
 //
 // A Value of NaN or ±Inf with no Exact is ErrNotFinite, checked before the
-// units are read.
+// units are read. After that, an Exact above ucum.MaxInputBits bits in either
+// operand is ucum.ErrValueTooLarge, checked for both before the path is chosen,
+// so the result does not depend on the order of the operands, and before any
+// code: it wins over an invalid code and over a division by zero. Like
+// ucum.ErrNilValue it is neither a ConversionError nor a ValidationError.
 //
 // A negative number in a square-root unit is ucum.ErrOutOfDomain, since the
 // square root has no negative values: -2 [m/s2/Hz^(1/2)] is an error, not equal
@@ -171,6 +202,9 @@ func (c *Comparator) Compare(a, b Quantity) (int, error) {
 		return 0, err
 	}
 	if err := checkFinite(a, b); err != nil {
+		return 0, err
+	}
+	if err := checkInputSize("Compare", a, b); err != nil {
 		return 0, err
 	}
 	if err := c.validatePair(a, b); err != nil {
@@ -313,8 +347,17 @@ func (c *Comparator) canonicalFloat(q Quantity) (ucum.Pair, error) {
 // It fails for the scales with no exact rational form — pH, bel, prism diopter —
 // where the result would be an approximation and claiming the input's precision
 // for it would be a lie. Use Convert on the service for those.
+//
+// A value above ucum.MaxInputBits bits (about 4 900 decimal digits, so "1e5000"
+// is one) is ucum.ErrValueTooLarge, before any code, and neither a
+// ConversionError nor a ValidationError. A code above ucum.MaxValueBits is the
+// same error in a ConversionError.
 func (c *Comparator) ConvertDecimal(d Decimal, from, to string) (Decimal, error) {
-	out, err := c.svc.ConvertRat(d.Rat(), from, to)
+	v := d.Rat()
+	if err := checkRatSize("ConvertDecimal", v); err != nil {
+		return Decimal{}, err
+	}
+	out, err := c.svc.ConvertRat(v, from, to)
 	if err != nil {
 		return Decimal{}, err
 	}
@@ -419,6 +462,13 @@ func checkSystems(qs ...Quantity) error {
 // A Value of NaN or ±Inf with no Exact has no key: it is ErrNotFinite, as in
 // Compare, so an index never stores a value that is not a number.
 //
+// An Exact above ucum.MaxInputBits bits is ucum.ErrValueTooLarge, checked after
+// the system and finiteness and before the code, so a 16 385-bit value in [pH]
+// is that error and not a float64 key. A code above ucum.MaxValueBits is the
+// same error, as in Canonical. As in Compare and ConvertDecimal, an Exact above
+// ucum.MaxInputBits gives ErrValueTooLarge with neither a ConversionError nor a
+// ValidationError around it.
+//
 // A value that is no value of its scale has no key either: a negative number
 // in a square-root unit such as [m/s2/Hz^(1/2)] is ucum.ErrOutOfDomain, the
 // same error Canonical gives, naming the Exact when one was given.
@@ -427,6 +477,9 @@ func (c *Comparator) CanonicalKey(q Quantity) (code string, value float64, err e
 		return "", 0, err
 	}
 	if err := checkFinite(q); err != nil {
+		return "", 0, err
+	}
+	if err := checkInputSize("CanonicalKey", q); err != nil {
 		return "", 0, err
 	}
 	return c.key(q)

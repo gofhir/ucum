@@ -85,11 +85,47 @@ var (
 	ErrCodeTooComplex = errors.New("code is nested too deeply")
 
 	// ErrExponentTooLarge is returned for an exponent whose magnitude exceeds
-	// MaxExponent, and for a canonical exponent that does not fit in an int,
-	// which a chain of custom definitions can reach (UCUM §19 ■1: an
-	// implementation need not represent every dimension).
+	// MaxExponent, and, as a defense, for a canonical exponent that does not fit
+	// in an int (UCUM §19 ■1: an implementation need not represent every
+	// dimension). With the bound on the size of a code (MaxValueBits) a service
+	// does not reach the second case: such an exponent needs a bound above 2^63,
+	// and ErrValueTooLarge comes first.
 	ErrExponentTooLarge = errors.New("exponent is too large")
 )
+
+// Bounds on the size of the exact values this package computes, in bits, and the
+// error they produce. Match it with errors.Is.
+//
+// The cost of an exact result grows with its size, and a valid code can name an
+// astronomically large one: "'1000" is 22 ms, and "'1000" five times over is
+// 0.68 s, so a code of 1 024 bytes can ask for hours and gigabytes. The size of
+// a rational is bits(numerator) + bits(denominator), counting 1 for the
+// denominator of an integer.
+const (
+	// MaxValueBits bounds a code. The bound is a sum over the symbols of the
+	// code, computed from its syntax tree before any arithmetic: each symbol
+	// counts |exponent| times the size of its prefix plus the bound of its unit,
+	// and a defined unit counts the size of its numeric value plus the bound of
+	// its definition, so the bound is at least the size of every value the
+	// expansion builds. A code whose bound is above MaxValueBits is
+	// ErrValueTooLarge, though its result may be small: "'1000/'1000.'1000"
+	// reduces to a short value and is rejected all the same. Every unit of the
+	// official definitions, alone, with a prefix and an exponent from -1000 to
+	// 1000, is within it.
+	MaxValueBits = 1 << 20
+
+	// MaxInputBits bounds the *big.Rat a caller passes to the exact API
+	// (ConvertRat, CanonicalRat) and, through them, to the fhir package: about
+	// 4 900 decimal digits. A float64 needs at most about 2 100 bits.
+	MaxInputBits = 1 << 14
+)
+
+// ErrValueTooLarge is returned when the bound on the size of a code is above
+// MaxValueBits, or the value a caller passes to the exact API is above
+// MaxInputBits. The first comes in a ValidationError or a ConversionError, as
+// the other errors of a code do; the second, like ErrNilValue, names the
+// function and comes in neither.
+var ErrValueTooLarge = errors.New("value is too large")
 
 // ValidationError indicates an invalid UCUM code.
 type ValidationError struct {
