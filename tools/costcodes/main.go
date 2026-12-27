@@ -13,6 +13,10 @@
 // Each case gets a fresh service, so no cache is shared between repetitions;
 // building the service is not timed. Three repetitions, median and range.
 //
+// The cases of plan 025 (docs/plans/025-unreduced-quotient.md, §5.1) use custom
+// XML, whose loading is timed with them. Each has a budget of its own, half a
+// second, and checks the value it gets in every repetition.
+//
 // Usage:
 //
 //	go run ./tools/costcodes
@@ -47,7 +51,10 @@ type costCase struct {
 	// porque la forma pide solo que termine, como un valor fuera de rango; la
 	// salida lo dice con "error" y el texto).
 	tooLarge bool
-	run      func(ucum.ExactService) error
+	// limit distinto de 0 dice que el caso no admite error alguno, ni siquiera
+	// el de un valor que no es el esperado, y que termina bajo limit.
+	limit time.Duration
+	run   func(ucum.ExactService) error
 }
 
 var one = big.NewRat(1, 1)
@@ -128,7 +135,8 @@ func cases() []costCase {
 	integer, fraction := inputs()
 	values := []*big.Rat{integer, fraction}
 	return slices.Concat(casesOfCodes(), casesOfPairs(), casesOfSmallFactors(integer, fraction),
-		casesOfValues(values), casesOfScales(values), casesOfProducts(), casesOfCustomXML())
+		casesOfValues(values), casesOfScales(values), casesOfProducts(), casesOfCustomXML(),
+		casesOfLargeQuotients())
 }
 
 // casesOfCodes: una unidad, cadenas, y lo que pasa del tope.
@@ -302,6 +310,11 @@ func measure(c costCase) ([]time.Duration, error) {
 		start := time.Now()
 		err = c.run(svc)
 		ds = append(ds, time.Since(start))
+		// Con límite propio el valor se exige en cada repetición, no solo en la
+		// última.
+		if c.limit != 0 && err != nil {
+			break
+		}
 	}
 	slices.Sort(ds)
 	return ds, err
@@ -310,6 +323,10 @@ func measure(c costCase) ([]time.Duration, error) {
 // verdict compara lo que dio un caso con lo que declaró.
 func verdict(c costCase, ds []time.Duration, err error) string {
 	switch {
+	case c.limit != 0 && err != nil:
+		return "WANTED its value, got an error"
+	case c.limit != 0 && ds[len(ds)-1] >= c.limit:
+		return "OVER the budget of " + c.limit.String()
 	case c.tooLarge && !errors.Is(err, ucum.ErrValueTooLarge):
 		return fmt.Sprintf("WANTED ErrValueTooLarge, got %v", err)
 	case !c.tooLarge && errors.Is(err, ucum.ErrValueTooLarge):

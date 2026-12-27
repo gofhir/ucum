@@ -41,10 +41,12 @@ fmt:
 # El barrido bit a bit contra el dorado de main (plan 019), completo y sin
 # -race: el normal y después el de los códigos con exponentes ±1000, que tarda
 # minutos y por eso no va en `check`. Con -race (`make race`, el job Test) el
-# normal corre solo una muestra.
+# normal corre solo una muestra. Con él van, del plan 025, la huella de v4.6.0 y
+# los presupuestos de bytes de la API pública, que con -race se saltan.
 .PHONY: sweep
 sweep:
-	$(GO) test -count=1 -run '^TestExactSweepGolden$$' -v .
+	$(GO) test -count=1 -run '^(TestExactSweepGolden|TestMultiplyDivideConvertMatchV460|TestLargeQuotientsAreNotReduced|TestPropertyFormsDoNoArithmeticOnValues|TestPropertyExpandsASharedDefinitionOnce)$$' -v .
+	$(GO) test -count=1 -run 'RoundingDoesNotReduce|^(TestReadBackProductDoesNotReduce|TestNativeUnitDoesNotBuildTheReference)$$' -v ./internal/engine
 	$(MAKE) sweep-heavy
 
 .PHONY: sweep-heavy

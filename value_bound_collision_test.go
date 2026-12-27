@@ -56,6 +56,11 @@ func TestProductReadBackComparesThePrefixNotItsSpelling(t *testing.T) {
 		{"QBM", "1", false, ucum.Pair{Value: 1, Code: "zxm"}},
 		{"QBM", "1", true, ucum.Pair{Value: 1, Code: "zxm"}},
 	})
+	// El signo del valor leído de vuelta.
+	got, err := svc.Divide(ucum.Pair{Value: -1, Code: "QAM"}, ucum.Pair{Value: 1, Code: "1"})
+	if want := (ucum.Pair{Value: -2.0 / 3, Code: "zxm"}); err != nil || got != want {
+		t.Errorf("-1 QAM / 1 1 = %v, %v; want %v", got, err, want)
+	}
 }
 
 // Dos unidades propias con el mismo Code "[q]": QA vale 2 m y QB vale 3 m.

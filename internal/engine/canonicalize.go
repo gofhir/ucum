@@ -63,15 +63,36 @@ func wrapExpand(code string, err error) error {
 	return fmt.Errorf("expand unit %q: %w", code, err)
 }
 
+// expansionMode dice qué se calcula al expandir un código: la forma canónica
+// entera, o solo sus unidades.
+type expansionMode bool
+
+const (
+	fullExpansion expansionMode = false
+	// En unitsOnly cada número leído (prefijo, factor entero, valor de una
+	// unidad) es 0 si vale 0 y 1 si no, así que no hay aritmética sobre los
+	// valores. Ser cero se conserva al multiplicar, dividir y elevar, y la
+	// expansión no suma nunca: las unidades y los errores son los de la completa.
+	unitsOnly expansionMode = true
+)
+
+// read es el número d leído de una definición o de un código, según el modo.
+func (m expansionMode) read(d decimal.Decimal) decimal.Decimal {
+	if m == unitsOnly && !d.IsZero() {
+		return decimal.FromInt(1)
+	}
+	return d
+}
+
 // canonicalOfDefinition canonicalizes a code that came from the definitions
 // rather than from a caller, so it resolves case-sensitively whatever vocabulary
 // the service was built for.
-func (s *Service) canonicalOfDefinition(code string) (*model.Canonical, error) {
+func (s *Service) canonicalOfDefinition(code string, mode expansionMode) (*model.Canonical, error) {
 	t, err := s.parseDefinition(code)
 	if err != nil {
 		return nil, err
 	}
-	return s.canonicalizeTerm(t, s.specialContextOf(t), 0)
+	return s.canonicalizeTerm(t, s.specialContextOf(t), 0, mode)
 }
 
 // getCanonical computes the canonical form of a UCUM code.
@@ -84,12 +105,12 @@ func (s *Service) getCanonical(code string) (*model.Canonical, error) {
 }
 
 // canonicalizeTerm recursively converts a term AST into canonical form.
-func (s *Service) canonicalizeTerm(t *expr.Term, ctx specialContext, depth int) (*model.Canonical, error) {
+func (s *Service) canonicalizeTerm(t *expr.Term, ctx specialContext, depth int, mode expansionMode) (*model.Canonical, error) {
 	if t == nil {
 		return &model.Canonical{Value: decimal.FromInt(1)}, nil
 	}
 
-	left, err := s.canonicalizeComponent(t.Comp, ctx, depth)
+	left, err := s.canonicalizeComponent(t.Comp, ctx, depth, mode)
 	if err != nil {
 		return nil, err
 	}
@@ -98,7 +119,7 @@ func (s *Service) canonicalizeTerm(t *expr.Term, ctx specialContext, depth int) 
 		return left, nil
 	}
 
-	right, err := s.canonicalizeTerm(t.Term, ctx, depth)
+	right, err := s.canonicalizeTerm(t.Term, ctx, depth, mode)
 	if err != nil {
 		return nil, err
 	}
@@ -114,14 +135,14 @@ func (s *Service) canonicalizeTerm(t *expr.Term, ctx specialContext, depth int) 
 }
 
 // canonicalizeComponent converts a single expr.Component to canonical form.
-func (s *Service) canonicalizeComponent(c expr.Component, ctx specialContext, depth int) (*model.Canonical, error) {
+func (s *Service) canonicalizeComponent(c expr.Component, ctx specialContext, depth int, mode expansionMode) (*model.Canonical, error) {
 	switch v := c.(type) {
 	case *expr.Factor:
-		return &model.Canonical{Value: decimal.FromInt(int64(v.Value))}, nil
+		return &model.Canonical{Value: mode.read(decimal.FromInt(int64(v.Value)))}, nil
 	case *expr.Symbol:
-		return s.canonicalizeSymbol(v, ctx, depth)
+		return s.canonicalizeSymbol(v, ctx, depth, mode)
 	case *expr.Term:
-		return s.canonicalizeTerm(v, ctx, depth)
+		return s.canonicalizeTerm(v, ctx, depth, mode)
 	default:
 		return nil, fmt.Errorf("unexpected component type %T", c)
 	}
@@ -129,11 +150,11 @@ func (s *Service) canonicalizeComponent(c expr.Component, ctx specialContext, de
 
 // canonicalizeSymbol converts a symbol to its canonical form by recursively
 // expanding the unit's definition.
-func (s *Service) canonicalizeSymbol(sym *expr.Symbol, ctx specialContext, depth int) (*model.Canonical, error) {
+func (s *Service) canonicalizeSymbol(sym *expr.Symbol, ctx specialContext, depth int, mode expansionMode) (*model.Canonical, error) {
 	u := sym.Unit
 
 	// Start with the prefix value (or 1 if no prefix).
-	prefixVal := prefixValue(sym)
+	prefixVal := mode.read(prefixValue(sym))
 
 	if u.IsBase {
 		// Base unit: canonical is itself.
@@ -164,7 +185,7 @@ func (s *Service) canonicalizeSymbol(sym *expr.Symbol, ctx specialContext, depth
 	}
 
 	unitExpr := u.Value.Unit
-	unitValue := u.Value.Value
+	unitValue := mode.read(u.Value.Value)
 
 	if u.IsSpecial {
 		h, ok := s.handlers[u.Code]
@@ -178,15 +199,10 @@ func (s *Service) canonicalizeSymbol(sym *expr.Symbol, ctx specialContext, depth
 		// degf(5 K/9) so it is 5/9. Reading it from the definitions is what makes
 		// a gradient in [degF] differ from one in Cel — hardcoding 1 for every
 		// special unit made them identical, and wrong by a factor of 1.8.
-		unitExpr = u.Value.Function.Reference()
+		// El texto de la referencia se arma con el coeficiente real sea cual sea
+		// el modo: lo que se lee de él decide las unidades y los errores.
+		unitExpr = referenceOf(u, use)
 		unitValue = decimal.FromInt(1)
-
-		// A handler that produces its result in a fixed unit is scaled by that
-		// unit, not by the declared reference: atan yields radians even when the
-		// definition names deg.
-		if native, ok := use.NativeUnit(); ok {
-			unitExpr = native
-		}
 
 		switch ctx {
 		case specialStandalone:
@@ -231,7 +247,7 @@ func (s *Service) canonicalizeSymbol(sym *expr.Symbol, ctx specialContext, depth
 
 	// The reference expression of a special unit contains no special units of its
 	// own, so it canonicalizes in the ordinary way.
-	can, err := s.expandDefinition(u.Code, unitExpr, depth)
+	can, err := s.expandDefinition(u.Code, unitExpr, depth, mode)
 	if err != nil {
 		return nil, wrapExpand(u.Code, err)
 	}
@@ -247,17 +263,33 @@ func (s *Service) canonicalizeSymbol(sym *expr.Symbol, ctx specialContext, depth
 	return can, nil
 }
 
+// referenceOf es la expresión por la que escala una unidad especial. Un handler
+// que da su resultado en una unidad fija escala por ella y no por la referencia
+// declarada: atan da radianes aunque la definición diga deg. Se elige antes de
+// armar el texto de la referencia, que crece con su coeficiente.
+func referenceOf(u *model.Unit, use special.Use) string {
+	if native, ok := use.NativeUnit(); ok {
+		return native
+	}
+	return u.Value.Function.Reference()
+}
+
 // expandDefinition is the canonical form of the definition expression text of
 // the unit code, expanded once per service. The result depends only on the text (always
-// specialStandalone, always in the case-sensitive vocabulary), so a definition
-// reached by many paths is not expanded once per path.
+// specialStandalone, always in the case-sensitive vocabulary) and on the mode, so
+// a definition reached by many paths is not expanded once per path.
+// Cada modo tiene su propia memoria.
 //
 // The cache holds its own copy and every caller gets another: callers mutate
 // what they receive (Value and the exponents of Units), and a shared Units
 // slice would carry one caller's exponent into the next. Errors are not stored:
 // a cycle never completes, and an error stops the expansion at the first path.
-func (s *Service) expandDefinition(code, text string, depth int) (*model.Canonical, error) {
-	if v, ok := s.defCanonical.Load(text); ok {
+func (s *Service) expandDefinition(code, text string, depth int, mode expansionMode) (*model.Canonical, error) {
+	memo := &s.defCanonical
+	if mode == unitsOnly {
+		memo = &s.defUnits
+	}
+	if v, ok := memo.Load(text); ok {
 		if c, isCan := v.(*model.Canonical); isCan {
 			return c.Clone(), nil
 		}
@@ -277,11 +309,11 @@ func (s *Service) expandDefinition(code, text string, depth int) (*model.Canonic
 	if err != nil {
 		return nil, err
 	}
-	can, err := s.canonicalizeTerm(inner, specialStandalone, depth+1)
+	can, err := s.canonicalizeTerm(inner, specialStandalone, depth+1, mode)
 	if err != nil {
 		return nil, err
 	}
-	s.defCanonical.Store(text, can.Clone())
+	memo.Store(text, can.Clone())
 	return can, nil
 }
 

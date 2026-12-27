@@ -53,6 +53,10 @@ type Service struct {
 	// are never mutated: they are read only through model.Canonical.Clone.
 	defCanonical sync.Map // map[string]*model.Canonical
 
+	// defUnits es defCanonical para la expansión de solo unidades, cuyos valores
+	// son solo 0 o 1. Es una memoria aparte: ningún modo lee la del otro.
+	defUnits sync.Map // map[string]*model.Canonical
+
 	// atomBounds memoiza la cota de cada átomo definido (bound.go). La clave es la
 	// unidad y no su código: un XML propio puede dar el mismo Code a dos. Como en
 	// defCanonical, las claves son del XML, nunca de quien llama.
@@ -235,7 +239,7 @@ const unityDisplayName = "(unity)"
 // único error que devuelve es ucumerr.ErrValueTooLarge, de un [pi] sobre la
 // cota; los demás (una definición rota, un ciclo) son nil, como siempre.
 func (s *Service) halfPiOfPi() (*big.Rat, error) {
-	can, err := s.canonicalOfDefinition("[pi]")
+	can, err := s.canonicalOfDefinition("[pi]", fullExpansion)
 	if errors.Is(err, ucumerr.ErrValueTooLarge) {
 		return nil, err
 	}

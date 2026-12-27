@@ -115,7 +115,7 @@ func (s *Service) canonicalOf(t *expr.Term) (*model.Canonical, error) {
 	if err := s.checkBound(t, ucumerr.MaxValueBits); err != nil {
 		return nil, err
 	}
-	return s.canonicalizeTerm(t, s.specialContextOf(t), 0)
+	return s.canonicalizeTerm(t, s.specialContextOf(t), 0, fullExpansion)
 }
 
 // parsePair analiza los dos códigos antes de expandir ninguno, para que un
@@ -212,13 +212,16 @@ func (s *Service) Convert(value float64, from, to string) (float64, error) {
 	// 1/1000000 are not binary fractions while their exact quotient is 1000 —
 	// and the affine temperature handlers compounded it further.
 	if rv := decimal.RatFromFloat(value); rv != nil {
-		exact, err := s.convertRatCore(rv, parts)
+		mapped, err := s.toCanonicalRat(srcTerm, from, rv)
 		if err == nil {
-			out, err := roundRat(exact)
-			if err != nil {
+			var out float64
+			out, err = s.convertRounded(mapped, parts)
+			switch {
+			case err == nil:
+				return out, nil
+			case errors.Is(err, ucumerr.ErrOutOfRange):
 				return 0, ucumerr.Conversion(from, to, valueError(err, value, from, true))
 			}
-			return out, nil
 		}
 		if !errors.Is(err, ErrNotRational) {
 			return 0, ucumerr.Conversion(from, to, err)
@@ -246,6 +249,31 @@ func (s *Service) Convert(value float64, from, to string) (float64, error) {
 	}
 
 	return result, nil
+}
+
+// convertRounded es el resto de la conversión exacta de Convert, desde el valor
+// ya llevado a la escala canónica de origen, y redondea una vez. Gasta mapped.
+// El error es ucumerr.ErrOutOfRange, o ErrNotRational si la escala de destino no
+// tiene forma racional.
+//
+// Sin una escala especial de destino el resultado es mapped·origen/destino, que
+// solo se redondea: no se reduce, así que no hay MCD (ver decimal.Quotient).
+func (s *Service) convertRounded(mapped *big.Rat, p convertParts) (float64, error) {
+	use := s.specialUseForTerm(p.dstTerm)
+	if use == nil {
+		// El 0 es el del valor canónico, no el de la entrada: 0 Cel no lo es.
+		if mapped.Sign() == 0 {
+			return 0, nil
+		}
+		return roundQuotient(decimal.NewQuotient(mapped).Mul(p.srcCan.Value.Rat()).Quo(p.dstCan.Value.Rat()))
+	}
+	decimal.MulRat(mapped, mapped, p.srcCan.Value.Rat())
+	decimal.QuoRat(mapped, mapped, p.dstCan.Value.Rat())
+	exact, ok := use.FromCanonicalRat(mapped)
+	if !ok {
+		return 0, ErrNotRational
+	}
+	return roundRat(exact)
 }
 
 // IsComparable returns true if the two unit codes have the same canonical units.
@@ -338,7 +366,7 @@ func (s *Service) combine(v1, v2 Pair, op expr.Operator) (Pair, error) {
 		}
 		// El factor de la multiplicación o el cociente de las formas canónicas se calcula solo
 		// aquí: el camino del código compuesto no lo necesita (productResult).
-		out, err := roundRat(decimal.MulRat(m1, m1, canonicalFactor(can1, can2, div)))
+		out, err := roundQuotient(canonicalQuotient(m1, can1, can2, div))
 		if err != nil {
 			return Pair{}, ucumerr.Validation(v1.Code, combineError(err, v1, v2, div, true))
 		}

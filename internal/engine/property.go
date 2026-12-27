@@ -107,7 +107,8 @@ func (s *Service) canonicalFormsOfProperty(property string) (map[string]bool, er
 
 	forms := make(map[string]bool)
 	for _, code := range codes {
-		can, err := s.canonicalOfDefinition(code)
+		// Solo interesan las unidades: los valores no se calculan.
+		can, err := s.canonicalOfDefinition(code, unitsOnly)
 		if err != nil {
 			// A definition this package cannot canonicalize contributes nothing;
 			// the remaining units of the property still describe it.

@@ -33,7 +33,7 @@ func (s *Service) oldProductResult(t1, t2 *expr.Term, div bool, exact *big.Rat, 
 	if err := s.checkBound(t, 2*ucumerr.MaxValueBits); err != nil {
 		return Pair{}, false, err
 	}
-	can, err := s.canonicalizeTerm(t, s.specialContextOf(t), 0)
+	can, err := s.canonicalizeTerm(t, s.specialContextOf(t), 0, fullExpansion)
 	if err != nil || can.Value.IsZero() || expr.ComposeCanonicalUnits(can) != want {
 		return Pair{}, false, nil //nolint:nilerr // como antes.
 	}
@@ -198,11 +198,12 @@ func allocatedBy(f func()) uint64 {
 	return after.TotalAlloc - before.TotalAlloc
 }
 
-// Plan 024, rondas 2 y 3 de la revisión: ratio() eleva cada prefijo una vez con
+// Plan 024, rondas 2 y 3 de la revisión: unmerged eleva cada prefijo una vez con
 // su exponente neto, y no construye (menor/mayor)^E por fusión. Con m^140000
 // contra ym.m^-140000 el exponente neto de ym es 0: no se eleva nada, mientras
 // que una sola potencia de ym con E=140000 son 11 161 680 bits (1.4 MB). Lo que se mide es lo que
-// asigna ratio(), no el reloj ni una cuenta hecha aparte.
+// asigna unmerged, no el reloj ni una cuenta hecha aparte. El raw de cada caso es
+// la razón escrita a mano, así que el resultado es 1.
 func TestProductRatioRaisesEachPrefixOnce(t *testing.T) {
 	s := newTestService(t)
 	rep := func(term string, n int) string {
@@ -234,14 +235,14 @@ func TestProductRatioRaisesEachPrefixOnce(t *testing.T) {
 		if pu.zeroPrefix {
 			t.Fatalf("%.20q, %.20q: unexpected zero prefix", c.c1, c.c2)
 		}
-		var r *big.Rat
-		n := allocatedBy(func() { r = pu.ratio() })
-		t.Logf("%.20q, %.20q: ratio allocates %d bytes", c.c1, c.c2, n)
-		if r.Cmp(c.want) != 0 {
-			t.Errorf("%.20q, %.20q: ratio has %d/%d bits, not the hand value", c.c1, c.c2, r.Num().BitLen(), r.Denom().BitLen())
+		var q *decimal.Quotient
+		n := allocatedBy(func() { q = pu.unmerged(c.want) })
+		t.Logf("%.20q, %.20q: unmerged allocates %d bytes", c.c1, c.c2, n)
+		if got := q.Float64(); got != 1 {
+			t.Errorf("%.20q, %.20q: the hand ratio over unmerged = %v, want 1", c.c1, c.c2, got)
 		}
 		if n > c.maxBytes {
-			t.Errorf("%.20q, %.20q: ratio allocates %d bytes, want at most %d", c.c1, c.c2, n, c.maxBytes)
+			t.Errorf("%.20q, %.20q: unmerged allocates %d bytes, want at most %d", c.c1, c.c2, n, c.maxBytes)
 		}
 	}
 }

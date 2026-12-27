@@ -1,0 +1,1157 @@
+# Sondas de 025, 2026-12-27, v4.6.0 (6fc0e81) contra el prototipo. Máquina cargada (carga 20-40).
+
+## Huella de 150 000 pares
+base: pairs=150000 ok=68274 digest=e99bab282d869efe
+prot: pairs=150000 ok=68274 digest=e99bab282d869efe
+
+## Los cuatro casos
+-- v4.6.0
+PowerThenReduce div=false: {1 qam1000}, <nil> in 2.449115833s
+PowerThenReduce div=true: {1 qam1000}, <nil> in 2.015028375s
+ManyNetPowers div=false bytes=111,111: {1 qaam1000}, <nil> in 1.880059875s
+ManyNetPowers div=true bytes=111,127: {1 qaam1000}, <nil> in 339.433542ms
+DifferentPowers div=false: {1 m49}, <nil> in 920.692625ms
+DifferentPowers div=true: {1 m49}, <nil> in 955.2215ms
+Property warm=false: err=<nil> time=2.155018291s
+Property warm=true: err=<nil> time=4.75µs
+-- prototipo
+PowerThenReduce div=false: {1 qam1000}, <nil> in 26.720917ms
+PowerThenReduce div=true: {1 qam1000}, <nil> in 28.390333ms
+ManyNetPowers div=false bytes=111,111: {1 qaam1000}, <nil> in 81.620459ms
+ManyNetPowers div=true bytes=111,127: {1 qaam1000}, <nil> in 74.990042ms
+DifferentPowers div=false: {1 m49}, <nil> in 14.940541ms
+DifferentPowers div=true: {1 m49}, <nil> in 14.34775ms
+Property warm=false: err=<nil> time=27.959µs
+Property warm=true: err=<nil> time=1.042µs
+
+## Otras entradas, base (Convert, ConvertRat, CanonicalRat e IsComparable tienen el mismo código en los dos)
+k=1 e=500 CanonicalRat                        128.5ms <nil>
+k=1 e=500 IsComparable                        256.2ms <nil>
+k=1 e=500 Convert                             539.7ms <nil>
+k=1 e=500 ConvertRat                          501.8ms <nil>
+k=1 e=500 Multiply                            623.9ms <nil>
+k=2 e=250 CanonicalRat                        125.2ms <nil>
+k=2 e=250 IsComparable                        223.8ms <nil>
+k=2 e=250 Convert                             479.6ms <nil>
+k=2 e=250 ConvertRat                          467.2ms <nil>
+k=2 e=250 Multiply                            643.1ms <nil>
+k=5 e=100 CanonicalRat                         67.2ms <nil>
+k=5 e=100 IsComparable                        130.1ms <nil>
+k=5 e=100 Convert                             411.6ms <nil>
+k=5 e=100 ConvertRat                          393.0ms <nil>
+k=5 e=100 Multiply                            541.7ms <nil>
+k=10 e=50 CanonicalRat                         47.7ms <nil>
+k=10 e=50 IsComparable                         84.0ms <nil>
+k=10 e=50 Convert                             353.4ms <nil>
+k=10 e=50 ConvertRat                          379.4ms <nil>
+k=10 e=50 Multiply                            818.6ms <nil>
+k=25 e=20 CanonicalRat                         72.8ms <nil>
+k=25 e=20 IsComparable                        107.1ms <nil>
+k=25 e=20 Convert                             704.5ms <nil>
+k=25 e=20 ConvertRat                         1653.9ms <nil>
+k=25 e=20 Multiply                           8422.9ms <nil>
+
+## Otras entradas, prot (Convert, ConvertRat, CanonicalRat e IsComparable tienen el mismo código en los dos)
+k=1 e=500 CanonicalRat                       2843.1ms <nil>
+k=1 e=500 IsComparable                       4034.6ms <nil>
+k=1 e=500 Convert                            3061.2ms <nil>
+k=1 e=500 ConvertRat                         1735.1ms <nil>
+k=1 e=500 Multiply                           1374.3ms <nil>
+k=2 e=250 CanonicalRat                        468.7ms <nil>
+k=2 e=250 IsComparable                        771.5ms <nil>
+k=2 e=250 Convert                            1460.5ms <nil>
+k=2 e=250 ConvertRat                         1135.3ms <nil>
+k=2 e=250 Multiply                           1187.6ms <nil>
+k=5 e=100 CanonicalRat                        105.9ms <nil>
+k=5 e=100 IsComparable                        262.2ms <nil>
+k=5 e=100 Convert                            1239.3ms <nil>
+k=5 e=100 ConvertRat                         2523.4ms <nil>
+k=5 e=100 Multiply                            705.4ms <nil>
+k=10 e=50 CanonicalRat                        231.1ms <nil>
+k=10 e=50 IsComparable                        522.2ms <nil>
+k=10 e=50 Convert                            1613.6ms <nil>
+k=10 e=50 ConvertRat                         1893.2ms <nil>
+k=10 e=50 Multiply                            183.0ms <nil>
+k=25 e=20 CanonicalRat                         94.7ms <nil>
+k=25 e=20 IsComparable                        207.1ms <nil>
+k=25 e=20 Convert                            1288.0ms <nil>
+k=25 e=20 ConvertRat                          747.9ms <nil>
+k=25 e=20 Multiply                            137.1ms <nil>
+
+## Prototipo
+diff --git a/internal/decimal/quotient.go b/internal/decimal/quotient.go
+new file mode 100644
+index 0000000..328e0fa
+--- /dev/null
++++ b/internal/decimal/quotient.go
+@@ -0,0 +1,53 @@
++package decimal
++
++import "math/big"
++
++// Quotient es num/den sin reducir, para un resultado que solo se redondea.
++type Quotient struct{ num, den *big.Int }
++
++func NewQuotient(r *big.Rat) *Quotient {
++	return &Quotient{new(big.Int).Set(r.Num()), new(big.Int).Set(r.Denom())}
++}
++func (q *Quotient) Mul(r *big.Rat) *Quotient {
++	q.num.Mul(q.num, r.Num())
++	q.den.Mul(q.den, r.Denom())
++	return q
++}
++func (q *Quotient) Quo(r *big.Rat) *Quotient {
++	q.num.Mul(q.num, r.Denom())
++	q.den.Mul(q.den, r.Num())
++	return q
++}
++func (q *Quotient) MulQ(o *Quotient) { q.num.Mul(q.num, o.num); q.den.Mul(q.den, o.den) }
++func (q *Quotient) QuoQ(o *Quotient) *Quotient {
++	q.num.Mul(q.num, o.den)
++	q.den.Mul(q.den, o.num)
++	return q
++}
++func (q *Quotient) Sign() int { return q.num.Sign() * q.den.Sign() }
++
++// Float64 redondea una vez al par.
++func (q *Quotient) Float64() float64 {
++	if q.num.Sign() == 0 {
++		return 0
++	}
++	n, d := new(big.Int).Abs(q.num), new(big.Int).Abs(q.den)
++	s := 66 - (n.BitLen() - d.BitLen())
++	if s > 0 {
++		n.Lsh(n, uint(s))
++	} else {
++		d.Lsh(d, uint(-s))
++	}
++	m, r := new(big.Int).QuoRem(n, d, new(big.Int))
++	m.Lsh(m, 1)
++	if r.Sign() != 0 {
++		m.SetBit(m, 0, 1)
++	}
++	f := new(big.Float).SetPrec(80).SetInt(m)
++	f.SetMantExp(f, -s-1)
++	if q.Sign() < 0 {
++		f.Neg(f)
++	}
++	out, _ := f.Float64()
++	return out
++}
+diff --git a/internal/engine/canonicalize.go b/internal/engine/canonicalize.go
+index e7df43e..2c53f90 100644
+--- a/internal/engine/canonicalize.go
++++ b/internal/engine/canonicalize.go
+@@ -117,7 +117,11 @@ func (s *Service) canonicalizeTerm(t *expr.Term, ctx specialContext, depth int)
+ func (s *Service) canonicalizeComponent(c expr.Component, ctx specialContext, depth int) (*model.Canonical, error) {
+ 	switch v := c.(type) {
+ 	case *expr.Factor:
+-		return &model.Canonical{Value: decimal.FromInt(int64(v.Value))}, nil
++		val := decimal.FromInt(int64(v.Value))
++		if s.unitsOnly {
++			val = zeroOrOne(val)
++		}
++		return &model.Canonical{Value: val}, nil
+ 	case *expr.Symbol:
+ 		return s.canonicalizeSymbol(v, ctx, depth)
+ 	case *expr.Term:
+@@ -134,6 +138,10 @@ func (s *Service) canonicalizeSymbol(sym *expr.Symbol, ctx specialContext, depth
+ 
+ 	// Start with the prefix value (or 1 if no prefix).
+ 	prefixVal := prefixValue(sym)
++	alpha := prefixVal
++	if s.unitsOnly {
++		prefixVal = zeroOrOne(prefixVal)
++	}
+ 
+ 	if u.IsBase {
+ 		// Base unit: canonical is itself.
+@@ -165,13 +173,16 @@ func (s *Service) canonicalizeSymbol(sym *expr.Symbol, ctx specialContext, depth
+ 
+ 	unitExpr := u.Value.Unit
+ 	unitValue := u.Value.Value
++	if s.unitsOnly {
++		unitValue = zeroOrOne(unitValue)
++	}
+ 
+ 	if u.IsSpecial {
+ 		h, ok := s.handlers[u.Code]
+ 		if !ok {
+ 			return nil, fmt.Errorf("no handler for special unit %q", u.Code)
+ 		}
+-		use := special.Use{Handler: h, Alpha: prefixVal}
++		use := special.Use{Handler: h, Alpha: alpha}
+ 
+ 		// A special unit's factor is the canonical form of the reference quantity
+ 		// its definition names: Cel is cel(1 K) so the factor is 1, degF is
+@@ -479,3 +490,10 @@ func prefixValue(sym *expr.Symbol) decimal.Decimal {
+ 	}
+ 	return sym.Prefix.Value
+ }
++
++func zeroOrOne(d decimal.Decimal) decimal.Decimal {
++	if d.IsZero() {
++		return d
++	}
++	return decimal.FromInt(1)
++}
+diff --git a/internal/engine/convert.go b/internal/engine/convert.go
+index 95b9a83..76e092e 100644
+--- a/internal/engine/convert.go
++++ b/internal/engine/convert.go
+@@ -338,7 +338,7 @@ func (s *Service) combine(v1, v2 Pair, op expr.Operator) (Pair, error) {
+ 		}
+ 		// El factor de la multiplicación o el cociente de las formas canónicas se calcula solo
+ 		// aquí: el camino del código compuesto no lo necesita (productResult).
+-		out, err := roundRat(decimal.MulRat(m1, m1, canonicalFactor(can1, can2, div)))
++		out, err := roundQuotient(canonicalQuotient(m1, can1, can2, div))
+ 		if err != nil {
+ 			return Pair{}, ucumerr.Validation(v1.Code, combineError(err, v1, v2, div, true))
+ 		}
+diff --git a/internal/engine/engine.go b/internal/engine/engine.go
+index 1170e5f..24eab5f 100644
+--- a/internal/engine/engine.go
++++ b/internal/engine/engine.go
+@@ -84,6 +84,7 @@ type Service struct {
+ 	// inside the other: an acyclic chain expands each defined unit at most once,
+ 	// so a longer one is a cycle. Set in New.
+ 	maxDepth int
++	unitsOnly bool
+ }
+ 
+ // New creates a fully wired service.
+diff --git a/internal/engine/product.go b/internal/engine/product.go
+index 421f96f..29db6ef 100644
+--- a/internal/engine/product.go
++++ b/internal/engine/product.go
+@@ -215,14 +215,14 @@ func (p *productUnit) addPrefixExponent(pfx *model.Prefix, n int) {
+ // de los operandos: el de los prefijos que juntar los átomos cambió. Los átomos,
+ // los números y los prefijos que no se juntaron valen lo mismo en
+ // ambos lados y se cancelan.
+-func (p *productUnit) ratio() *big.Rat {
+-	r := decimal.FromInt(1)
++func (p *productUnit) ratio() *decimal.Quotient {
++	r := decimal.NewQuotient(big.NewRat(1, 1))
+ 	for pfx, e := range p.merges {
+ 		if e != 0 {
+-			r = r.Mul(pfx.Value.Pow(e))
++			r.Mul(pfx.Value.Pow(e).Rat())
+ 		}
+ 	}
+-	return r.Rat()
++	return r
+ }
+ 
+ // prefixRat returns the value of a prefix, or 1 for none.
+@@ -319,9 +319,9 @@ func (s *Service) productResult(t1, t2 *expr.Term, div bool, raw *big.Rat, can1,
+ 		}
+ 		return Pair{}, false, nil //nolint:nilerr // otro error de la cota deja la unidad canónica.
+ 	}
+-	var exact *big.Rat
++	var exact *decimal.Quotient
+ 	if pu.sameAs(t) {
+-		exact = decimal.QuoRat(new(big.Rat), raw, pu.ratio())
++		exact = decimal.NewQuotient(raw).QuoQ(pu.ratio())
+ 	} else if exact = s.factorResult(t, raw, can1, can2, div, want); exact == nil {
+ 		return Pair{}, false, nil
+ 	}
+@@ -329,7 +329,7 @@ func (s *Service) productResult(t1, t2 *expr.Term, div bool, raw *big.Rat, can1,
+ 	// float64 (un atolitro a la centésima potencia), donde el canónico aún cabe.
+ 	// Un resultado que desbordó, o cayó bajo el rango normal donde float64 pierde
+ 	// precisión, se deja al camino canónico.
+-	out, _ := exact.Float64()
++	out := exact.Float64()
+ 	if math.IsInf(out, 0) || (raw.Sign() != 0 && math.Abs(out) < smallestNormal) {
+ 		return Pair{}, false, nil
+ 	}
+@@ -339,11 +339,26 @@ func (s *Service) productResult(t1, t2 *expr.Term, div bool, raw *big.Rat, can1,
+ // factorResult es el valor de raw, v1 op v2 en las escalas canónicas, escrito en
+ // el código t: el exacto canónico dividido por el factor de t. Devuelve nil si t
+ // no se canonicaliza a la unidad want o si vale 0.
+-func (s *Service) factorResult(t *expr.Term, raw *big.Rat, can1, can2 *model.Canonical, div bool, want string) *big.Rat {
++func (s *Service) factorResult(t *expr.Term, raw *big.Rat, can1, can2 *model.Canonical, div bool, want string) *decimal.Quotient {
+ 	can, err := s.canonicalizeTerm(t, s.specialContextOf(t), 0)
+ 	if err != nil || can.Value.IsZero() || expr.ComposeCanonicalUnits(can) != want {
+ 		return nil
+ 	}
+-	exact := decimal.MulRat(new(big.Rat), raw, canonicalFactor(can1, can2, div))
+-	return decimal.QuoRat(exact, exact, can.Value.Rat())
++	return canonicalQuotient(raw, can1, can2, div).Quo(can.Value.Rat())
++}
++
++func canonicalQuotient(raw *big.Rat, can1, can2 *model.Canonical, div bool) *decimal.Quotient {
++	q := decimal.NewQuotient(raw).Mul(can1.Value.Rat())
++	if div {
++		return q.Quo(can2.Value.Rat())
++	}
++	return q.Mul(can2.Value.Rat())
++}
++
++func roundQuotient(q *decimal.Quotient) (float64, error) {
++	out := q.Float64()
++	if math.IsInf(out, 0) || out == 0 && q.Sign() != 0 {
++		return 0, ucumerr.ErrOutOfRange
++	}
++	return out, nil
+ }
+diff --git a/internal/engine/property.go b/internal/engine/property.go
+index 0ee4a8c..aabdc45 100644
+--- a/internal/engine/property.go
++++ b/internal/engine/property.go
+@@ -106,8 +106,9 @@ func (s *Service) canonicalFormsOfProperty(property string) (map[string]bool, er
+ 	}
+ 
+ 	forms := make(map[string]bool)
++	uo := &Service{model: s.model, parser: s.parser, cache: s.cache, defParser: s.defParser, baseByCode: s.baseByCode, arbitraryBases: s.arbitraryBases, handlers: s.handlers, maxDepth: s.maxDepth, unitsOnly: true}
+ 	for _, code := range codes {
+-		can, err := s.canonicalOfDefinition(code)
++		can, err := uo.canonicalOfDefinition(code)
+ 		if err != nil {
+ 			// A definition this package cannot canonicalize contributes nothing;
+ 			// the remaining units of the property still describe it.
+
+## Sonda
+package ucum_test
+
+import (
+	"crypto/sha256"
+	"fmt"
+	"math/big"
+	"math/rand"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/gofhir/ucum/v4"
+)
+
+func BenchmarkP025(b *testing.B) {
+	s, _ := ucum.New()
+	for _, c := range [][2]string{{"mg", "dL"}, {"km", "mm"}, {"Cel", "m"}, {"mm[Hg]", "[in_i]2"}, {"deg100", "gon100"}} {
+		b.Run(c[0]+"_"+c[1], func(b *testing.B) {
+			b.ReportAllocs()
+			for i := 0; i < b.N; i++ {
+				_, _ = s.Multiply(ucum.Pair{Value: 1.5, Code: c[0]}, ucum.Pair{Value: 2.5, Code: c[1]})
+				_, _ = s.Divide(ucum.Pair{Value: 1.5, Code: c[0]}, ucum.Pair{Value: 2.5, Code: c[1]})
+			}
+		})
+	}
+}
+
+// Huella de los resultados de pares al azar: igual en los dos arboles.
+func TestP025Digest(t *testing.T) {
+	s, _ := ucum.New()
+	atoms := []string{"m", "km", "Ym", "ym", "g", "mg", "[in_i]", "deg", "'", "[pi]", "Cel", "mCel", "[degF]", "mm[Hg]", "[iU]", "k[iU]", "%", "10*", "B[W]", "[pH]", "Np", "u[g]", "L", "dL", "mol", "eV", "[c]", "[degRe]", "[m/s2/Hz^0.5]"}
+	rng := rand.New(rand.NewSource(25))
+	term := func() string {
+		if rng.Intn(4) == 0 {
+			return atoms[rng.Intn(len(atoms))]
+		}
+		var p []string
+		for i := 0; i <= rng.Intn(3); i++ {
+			a := atoms[rng.Intn(len(atoms))]
+			if rng.Intn(2) == 0 {
+				a += fmt.Sprint(rng.Intn(61) - 30)
+			}
+			p = append(p, a)
+		}
+		return strings.Join(p, []string{".", "/"}[rng.Intn(2)])
+	}
+	vals := []float64{0, 1, -1, 0.1, 1.5, -273.15, 1e308, 5e-324, 1e-300, 3.7e200, 1.0 / 3}
+	h := sha256.New()
+	ok, n := 0, 150000
+	for i := 0; i < n; i++ {
+		a := ucum.Pair{Value: vals[rng.Intn(len(vals))], Code: term()}
+		b := ucum.Pair{Value: vals[rng.Intn(len(vals))], Code: term()}
+		m, e1 := s.Multiply(a, b)
+		d, e2 := s.Divide(a, b)
+		if e1 == nil {
+			ok++
+		}
+		fmt.Fprintf(h, "%x %s %v|%x %s %v\n", m.Value, m.Code, e1, d.Value, d.Code, e2)
+	}
+	t.Logf("pairs=%d ok=%d digest=%x", n, ok, h.Sum(nil)[:8])
+}
+
+func TestP025Others(t *testing.T) {
+	big1 := func(sh uint, k int64) string { return new(big.Int).Add(new(big.Int).Lsh(big.NewInt(1), sh), big.NewInt(k)).String() }
+	pre := func(c, v string) string {
+		return fmt.Sprintf(`<prefix Code=%q CODE=%q><name>x</name><value value=%q/></prefix>`, c, strings.ToUpper(c), v)
+	}
+	extra := pre("qa", big1(1000, 7)) + pre("qb", big1(1000, 41)) + pre("qc", big1(1000, 97)) + pre("qd", big1(1000, 111))
+	svc, err := ucum.NewFromReader(strings.NewReader(dagOfficialXML(t, extra)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := svc.(ucum.ExactService)
+	chain := func(k, e int) string {
+		var p []string
+		for i := 0; i < k; i++ {
+			p = append(p, fmt.Sprintf("qam%d.qbm-%d", e, e))
+		}
+		return strings.Join(p, ".")
+	}
+	run := func(name string, f func() error) {
+		st := time.Now()
+		err := f()
+		msg := fmt.Sprint(err)
+		if len(msg) > 90 {
+			msg = msg[:90]
+		}
+		t.Logf("%-42s %8.1fms %s", name, float64(time.Since(st).Microseconds())/1000, msg)
+	}
+	for _, c := range []struct{ k, e int }{{1, 500}, {2, 250}, {5, 100}, {10, 50}, {25, 20}} {
+		a := chain(c.k, c.e)
+		b := strings.NewReplacer("qa", "qc", "qb", "qd").Replace(a)
+		n := fmt.Sprintf("k=%d e=%d ", c.k, c.e)
+		run(n+"CanonicalRat", func() error { _, e := s.CanonicalRat(big.NewRat(1, 1), a); return e })
+		run(n+"IsComparable", func() error { _, e := s.IsComparable(a, b); return e })
+		run(n+"Convert", func() error { _, e := s.Convert(1, a, b); return e })
+		run(n+"ConvertRat", func() error { _, e := s.ConvertRat(big.NewRat(1, 1), a, b); return e })
+		run(n+"Multiply", func() error { _, e := s.Multiply(ucum.Pair{Value: 1, Code: a}, ucum.Pair{Value: 1, Code: b}); return e })
+	}
+}
+
+# Segundo prototipo, tras la ronda 1 (Float64 mas barato, atajo sin prefijos juntados, Convert)
+huella: pairs=150000 ok=68274 digest=e99bab282d869efe
+k=1 e=500 Convert                             403.9ms <nil>
+k=1 e=500 Multiply                            341.7ms <nil>
+k=2 e=250 Convert                             222.6ms <nil>
+k=2 e=250 Multiply                            201.6ms <nil>
+k=5 e=100 Convert                             124.3ms <nil>
+k=5 e=100 Multiply                            158.4ms <nil>
+k=10 e=50 Convert                             107.5ms <nil>
+k=10 e=50 Multiply                            175.1ms <nil>
+k=25 e=20 Convert                              78.3ms <nil>
+k=25 e=20 Multiply                             86.3ms <nil>
+
+diff --git a/internal/decimal/quotient.go b/internal/decimal/quotient.go
+new file mode 100644
+index 0000000..e5bae19
+--- /dev/null
++++ b/internal/decimal/quotient.go
+@@ -0,0 +1,70 @@
++package decimal
++
++import "math/big"
++
++// Quotient es num/den sin reducir, para un resultado que solo se redondea.
++type Quotient struct{ num, den *big.Int }
++
++func NewQuotient(r *big.Rat) *Quotient {
++	den := new(big.Int)
++	if r.IsInt() {
++		den.SetInt64(1)
++	} else {
++		den.Set(r.Denom())
++	}
++	return &Quotient{new(big.Int).Set(r.Num()), den}
++}
++func (q *Quotient) Mul(r *big.Rat) *Quotient {
++	q.num.Mul(q.num, r.Num())
++	q.den.Mul(q.den, r.Denom())
++	return q
++}
++func (q *Quotient) Quo(r *big.Rat) *Quotient {
++	q.num.Mul(q.num, r.Denom())
++	q.den.Mul(q.den, r.Num())
++	return q
++}
++func (q *Quotient) MulQ(o *Quotient) { q.num.Mul(q.num, o.num); q.den.Mul(q.den, o.den) }
++func (q *Quotient) QuoQ(o *Quotient) *Quotient {
++	q.num.Mul(q.num, o.den)
++	q.den.Mul(q.den, o.num)
++	return q
++}
++func (q *Quotient) Sign() int { return q.num.Sign() * q.den.Sign() }
++
++// Float64 redondea una vez al par. Gasta q: no se usa despues.
++func (q *Quotient) Float64() float64 {
++	if q.num.Sign() == 0 {
++		return 0
++	}
++	neg := q.num.Sign() != q.den.Sign()
++	n, d := q.num.Abs(q.num), q.den.Abs(q.den)
++	s := 66 - (n.BitLen() - d.BitLen())
++	if s > 0 {
++		n.Lsh(n, uint(s))
++	} else {
++		d.Lsh(d, uint(-s))
++	}
++	var m, r big.Int
++	m.QuoRem(n, d, &r)
++	// 66 o 67 bits a un uint64 con bit pegajoso: 64 bits alcanzan para 53+2.
++	drop := uint(m.BitLen() - 64)
++	sticky := r.Sign() != 0 || m.TrailingZeroBits() < drop
++	top := r.Rsh(&m, drop).Uint64()
++	if sticky {
++		top |= 1
++	}
++	return ldexpOnce(top, int(drop)-s, neg)
++}
++
++// ldexpOnce es top*2^exp con un solo redondeo al par; top tiene 64 bits.
++func ldexpOnce(top uint64, exp int, neg bool) float64 {
++	var f big.Float
++	f.SetPrec(64).SetUint64(top)
++	f.SetMantExp(&f, exp)
++	if neg {
++		f.Neg(&f)
++	}
++	out, _ := f.Float64()
++	return out
++}
+diff --git a/internal/engine/canonicalize.go b/internal/engine/canonicalize.go
+index e7df43e..2c53f90 100644
+--- a/internal/engine/canonicalize.go
++++ b/internal/engine/canonicalize.go
+@@ -117,7 +117,11 @@ func (s *Service) canonicalizeTerm(t *expr.Term, ctx specialContext, depth int)
+ func (s *Service) canonicalizeComponent(c expr.Component, ctx specialContext, depth int) (*model.Canonical, error) {
+ 	switch v := c.(type) {
+ 	case *expr.Factor:
+-		return &model.Canonical{Value: decimal.FromInt(int64(v.Value))}, nil
++		val := decimal.FromInt(int64(v.Value))
++		if s.unitsOnly {
++			val = zeroOrOne(val)
++		}
++		return &model.Canonical{Value: val}, nil
+ 	case *expr.Symbol:
+ 		return s.canonicalizeSymbol(v, ctx, depth)
+ 	case *expr.Term:
+@@ -134,6 +138,10 @@ func (s *Service) canonicalizeSymbol(sym *expr.Symbol, ctx specialContext, depth
+ 
+ 	// Start with the prefix value (or 1 if no prefix).
+ 	prefixVal := prefixValue(sym)
++	alpha := prefixVal
++	if s.unitsOnly {
++		prefixVal = zeroOrOne(prefixVal)
++	}
+ 
+ 	if u.IsBase {
+ 		// Base unit: canonical is itself.
+@@ -165,13 +173,16 @@ func (s *Service) canonicalizeSymbol(sym *expr.Symbol, ctx specialContext, depth
+ 
+ 	unitExpr := u.Value.Unit
+ 	unitValue := u.Value.Value
++	if s.unitsOnly {
++		unitValue = zeroOrOne(unitValue)
++	}
+ 
+ 	if u.IsSpecial {
+ 		h, ok := s.handlers[u.Code]
+ 		if !ok {
+ 			return nil, fmt.Errorf("no handler for special unit %q", u.Code)
+ 		}
+-		use := special.Use{Handler: h, Alpha: prefixVal}
++		use := special.Use{Handler: h, Alpha: alpha}
+ 
+ 		// A special unit's factor is the canonical form of the reference quantity
+ 		// its definition names: Cel is cel(1 K) so the factor is 1, degF is
+@@ -479,3 +490,10 @@ func prefixValue(sym *expr.Symbol) decimal.Decimal {
+ 	}
+ 	return sym.Prefix.Value
+ }
++
++func zeroOrOne(d decimal.Decimal) decimal.Decimal {
++	if d.IsZero() {
++		return d
++	}
++	return decimal.FromInt(1)
++}
+diff --git a/internal/engine/convert.go b/internal/engine/convert.go
+index 95b9a83..b5951b6 100644
+--- a/internal/engine/convert.go
++++ b/internal/engine/convert.go
+@@ -212,6 +212,15 @@ func (s *Service) Convert(value float64, from, to string) (float64, error) {
+ 	// 1/1000000 are not binary fractions while their exact quotient is 1000 —
+ 	// and the affine temperature handlers compounded it further.
+ 	if rv := decimal.RatFromFloat(value); rv != nil {
++		if s.specialUseForTerm(dstTerm) == nil {
++			if m, err := s.toCanonicalRat(srcTerm, from, rv); err == nil {
++				out, err := roundQuotient(decimal.NewQuotient(m).Mul(srcCan.Value.Rat()).Quo(dstCan.Value.Rat()))
++				if err != nil {
++					return 0, ucumerr.Conversion(from, to, valueError(err, value, from, true))
++				}
++				return out, nil
++			}
++		}
+ 		exact, err := s.convertRatCore(rv, parts)
+ 		if err == nil {
+ 			out, err := roundRat(exact)
+@@ -338,7 +347,7 @@ func (s *Service) combine(v1, v2 Pair, op expr.Operator) (Pair, error) {
+ 		}
+ 		// El factor de la multiplicación o el cociente de las formas canónicas se calcula solo
+ 		// aquí: el camino del código compuesto no lo necesita (productResult).
+-		out, err := roundRat(decimal.MulRat(m1, m1, canonicalFactor(can1, can2, div)))
++		out, err := roundQuotient(canonicalQuotient(m1, can1, can2, div))
+ 		if err != nil {
+ 			return Pair{}, ucumerr.Validation(v1.Code, combineError(err, v1, v2, div, true))
+ 		}
+diff --git a/internal/engine/engine.go b/internal/engine/engine.go
+index 1170e5f..24eab5f 100644
+--- a/internal/engine/engine.go
++++ b/internal/engine/engine.go
+@@ -84,6 +84,7 @@ type Service struct {
+ 	// inside the other: an acyclic chain expands each defined unit at most once,
+ 	// so a longer one is a cycle. Set in New.
+ 	maxDepth int
++	unitsOnly bool
+ }
+ 
+ // New creates a fully wired service.
+diff --git a/internal/engine/product.go b/internal/engine/product.go
+index 421f96f..d4b4641 100644
+--- a/internal/engine/product.go
++++ b/internal/engine/product.go
+@@ -215,14 +215,14 @@ func (p *productUnit) addPrefixExponent(pfx *model.Prefix, n int) {
+ // de los operandos: el de los prefijos que juntar los átomos cambió. Los átomos,
+ // los números y los prefijos que no se juntaron valen lo mismo en
+ // ambos lados y se cancelan.
+-func (p *productUnit) ratio() *big.Rat {
+-	r := decimal.FromInt(1)
++func (p *productUnit) ratio() *decimal.Quotient {
++	r := decimal.NewQuotient(big.NewRat(1, 1))
+ 	for pfx, e := range p.merges {
+ 		if e != 0 {
+-			r = r.Mul(pfx.Value.Pow(e))
++			r.Mul(pfx.Value.Pow(e).Rat())
+ 		}
+ 	}
+-	return r.Rat()
++	return r
+ }
+ 
+ // prefixRat returns the value of a prefix, or 1 for none.
+@@ -319,17 +319,25 @@ func (s *Service) productResult(t1, t2 *expr.Term, div bool, raw *big.Rat, can1,
+ 		}
+ 		return Pair{}, false, nil //nolint:nilerr // otro error de la cota deja la unidad canónica.
+ 	}
+-	var exact *big.Rat
+-	if pu.sameAs(t) {
+-		exact = decimal.QuoRat(new(big.Rat), raw, pu.ratio())
+-	} else if exact = s.factorResult(t, raw, can1, can2, div, want); exact == nil {
+-		return Pair{}, false, nil
++	var out float64
++	switch {
++	case !pu.sameAs(t):
++		q := s.factorResult(t, raw, can1, can2, div, want)
++		if q == nil {
++			return Pair{}, false, nil
++		}
++		out = q.Float64()
++	case len(pu.merges) == 0:
++		out, _ = raw.Float64()
++	default:
++		q := decimal.NewQuotient(raw)
++		for pfx, e := range pu.merges {
++			if e != 0 {
++				q.Quo(pfx.Value.Pow(e).Rat())
++			}
++		}
++		out = q.Float64()
+ 	}
+-	// Pasar a un prefijo menor puede llevar el valor más allá de lo que cabe en
+-	// float64 (un atolitro a la centésima potencia), donde el canónico aún cabe.
+-	// Un resultado que desbordó, o cayó bajo el rango normal donde float64 pierde
+-	// precisión, se deja al camino canónico.
+-	out, _ := exact.Float64()
+ 	if math.IsInf(out, 0) || (raw.Sign() != 0 && math.Abs(out) < smallestNormal) {
+ 		return Pair{}, false, nil
+ 	}
+@@ -339,11 +347,27 @@ func (s *Service) productResult(t1, t2 *expr.Term, div bool, raw *big.Rat, can1,
+ // factorResult es el valor de raw, v1 op v2 en las escalas canónicas, escrito en
+ // el código t: el exacto canónico dividido por el factor de t. Devuelve nil si t
+ // no se canonicaliza a la unidad want o si vale 0.
+-func (s *Service) factorResult(t *expr.Term, raw *big.Rat, can1, can2 *model.Canonical, div bool, want string) *big.Rat {
++func (s *Service) factorResult(t *expr.Term, raw *big.Rat, can1, can2 *model.Canonical, div bool, want string) *decimal.Quotient {
+ 	can, err := s.canonicalizeTerm(t, s.specialContextOf(t), 0)
+ 	if err != nil || can.Value.IsZero() || expr.ComposeCanonicalUnits(can) != want {
+ 		return nil
+ 	}
+-	exact := decimal.MulRat(new(big.Rat), raw, canonicalFactor(can1, can2, div))
+-	return decimal.QuoRat(exact, exact, can.Value.Rat())
++	return canonicalQuotient(raw, can1, can2, div).Quo(can.Value.Rat())
++}
++
++func canonicalQuotient(raw *big.Rat, can1, can2 *model.Canonical, div bool) *decimal.Quotient {
++	q := decimal.NewQuotient(raw).Mul(can1.Value.Rat())
++	if div {
++		return q.Quo(can2.Value.Rat())
++	}
++	return q.Mul(can2.Value.Rat())
++}
++
++func roundQuotient(q *decimal.Quotient) (float64, error) {
++	sign := q.Sign()
++	out := q.Float64()
++	if math.IsInf(out, 0) || out == 0 && sign != 0 {
++		return 0, ucumerr.ErrOutOfRange
++	}
++	return out, nil
+ }
+diff --git a/internal/engine/property.go b/internal/engine/property.go
+index 0ee4a8c..aabdc45 100644
+--- a/internal/engine/property.go
++++ b/internal/engine/property.go
+@@ -106,8 +106,9 @@ func (s *Service) canonicalFormsOfProperty(property string) (map[string]bool, er
+ 	}
+ 
+ 	forms := make(map[string]bool)
++	uo := &Service{model: s.model, parser: s.parser, cache: s.cache, defParser: s.defParser, baseByCode: s.baseByCode, arbitraryBases: s.arbitraryBases, handlers: s.handlers, maxDepth: s.maxDepth, unitsOnly: true}
+ 	for _, code := range codes {
+-		can, err := s.canonicalOfDefinition(code)
++		can, err := uo.canonicalOfDefinition(code)
+ 		if err != nil {
+ 			// A definition this package cannot canonicalize contributes nothing;
+ 			// the remaining units of the property still describe it.
+
+# Tercer prototipo, tras la ronda 2 (Convert mapea una vez; sin ratio, QuoQ ni MulQ)
+huella: pairs=150000 ok=68274 digest=e99bab282d869efe
+
+diff --git a/internal/decimal/quotient.go b/internal/decimal/quotient.go
+new file mode 100644
+index 0000000..30b5f3e
+--- /dev/null
++++ b/internal/decimal/quotient.go
+@@ -0,0 +1,64 @@
++package decimal
++
++import "math/big"
++
++// Quotient es num/den sin reducir, para un resultado que solo se redondea.
++type Quotient struct{ num, den *big.Int }
++
++func NewQuotient(r *big.Rat) *Quotient {
++	den := new(big.Int)
++	if r.IsInt() {
++		den.SetInt64(1)
++	} else {
++		den.Set(r.Denom())
++	}
++	return &Quotient{new(big.Int).Set(r.Num()), den}
++}
++func (q *Quotient) Mul(r *big.Rat) *Quotient {
++	q.num.Mul(q.num, r.Num())
++	q.den.Mul(q.den, r.Denom())
++	return q
++}
++func (q *Quotient) Quo(r *big.Rat) *Quotient {
++	q.num.Mul(q.num, r.Denom())
++	q.den.Mul(q.den, r.Num())
++	return q
++}
++func (q *Quotient) Sign() int { return q.num.Sign() * q.den.Sign() }
++
++// Float64 redondea una vez al par. Gasta q: no se usa despues.
++func (q *Quotient) Float64() float64 {
++	if q.num.Sign() == 0 {
++		return 0
++	}
++	neg := q.num.Sign() != q.den.Sign()
++	n, d := q.num.Abs(q.num), q.den.Abs(q.den)
++	s := 66 - (n.BitLen() - d.BitLen())
++	if s > 0 {
++		n.Lsh(n, uint(s))
++	} else {
++		d.Lsh(d, uint(-s))
++	}
++	var m, r big.Int
++	m.QuoRem(n, d, &r)
++	// 66 o 67 bits a un uint64 con bit pegajoso: 64 bits alcanzan para 53+2.
++	drop := uint(m.BitLen() - 64)
++	sticky := r.Sign() != 0 || m.TrailingZeroBits() < drop
++	top := r.Rsh(&m, drop).Uint64()
++	if sticky {
++		top |= 1
++	}
++	return ldexpOnce(top, int(drop)-s, neg)
++}
++
++// ldexpOnce es top*2^exp con un solo redondeo al par; top tiene 64 bits.
++func ldexpOnce(top uint64, exp int, neg bool) float64 {
++	var f big.Float
++	f.SetPrec(64).SetUint64(top)
++	f.SetMantExp(&f, exp)
++	if neg {
++		f.Neg(&f)
++	}
++	out, _ := f.Float64()
++	return out
++}
+diff --git a/internal/engine/canonicalize.go b/internal/engine/canonicalize.go
+index e7df43e..2c53f90 100644
+--- a/internal/engine/canonicalize.go
++++ b/internal/engine/canonicalize.go
+@@ -117,7 +117,11 @@ func (s *Service) canonicalizeTerm(t *expr.Term, ctx specialContext, depth int)
+ func (s *Service) canonicalizeComponent(c expr.Component, ctx specialContext, depth int) (*model.Canonical, error) {
+ 	switch v := c.(type) {
+ 	case *expr.Factor:
+-		return &model.Canonical{Value: decimal.FromInt(int64(v.Value))}, nil
++		val := decimal.FromInt(int64(v.Value))
++		if s.unitsOnly {
++			val = zeroOrOne(val)
++		}
++		return &model.Canonical{Value: val}, nil
+ 	case *expr.Symbol:
+ 		return s.canonicalizeSymbol(v, ctx, depth)
+ 	case *expr.Term:
+@@ -134,6 +138,10 @@ func (s *Service) canonicalizeSymbol(sym *expr.Symbol, ctx specialContext, depth
+ 
+ 	// Start with the prefix value (or 1 if no prefix).
+ 	prefixVal := prefixValue(sym)
++	alpha := prefixVal
++	if s.unitsOnly {
++		prefixVal = zeroOrOne(prefixVal)
++	}
+ 
+ 	if u.IsBase {
+ 		// Base unit: canonical is itself.
+@@ -165,13 +173,16 @@ func (s *Service) canonicalizeSymbol(sym *expr.Symbol, ctx specialContext, depth
+ 
+ 	unitExpr := u.Value.Unit
+ 	unitValue := u.Value.Value
++	if s.unitsOnly {
++		unitValue = zeroOrOne(unitValue)
++	}
+ 
+ 	if u.IsSpecial {
+ 		h, ok := s.handlers[u.Code]
+ 		if !ok {
+ 			return nil, fmt.Errorf("no handler for special unit %q", u.Code)
+ 		}
+-		use := special.Use{Handler: h, Alpha: prefixVal}
++		use := special.Use{Handler: h, Alpha: alpha}
+ 
+ 		// A special unit's factor is the canonical form of the reference quantity
+ 		// its definition names: Cel is cel(1 K) so the factor is 1, degF is
+@@ -479,3 +490,10 @@ func prefixValue(sym *expr.Symbol) decimal.Decimal {
+ 	}
+ 	return sym.Prefix.Value
+ }
++
++func zeroOrOne(d decimal.Decimal) decimal.Decimal {
++	if d.IsZero() {
++		return d
++	}
++	return decimal.FromInt(1)
++}
+diff --git a/internal/engine/convert.go b/internal/engine/convert.go
+index 95b9a83..16bba79 100644
+--- a/internal/engine/convert.go
++++ b/internal/engine/convert.go
+@@ -212,13 +212,16 @@ func (s *Service) Convert(value float64, from, to string) (float64, error) {
+ 	// 1/1000000 are not binary fractions while their exact quotient is 1000 —
+ 	// and the affine temperature handlers compounded it further.
+ 	if rv := decimal.RatFromFloat(value); rv != nil {
+-		exact, err := s.convertRatCore(rv, parts)
++		mapped, err := s.toCanonicalRat(srcTerm, from, rv)
+ 		if err == nil {
+-			out, err := roundRat(exact)
+-			if err != nil {
++			var out float64
++			out, err = s.convertRounded(mapped, parts)
++			if err == nil {
++				return out, nil
++			}
++			if errors.Is(err, ucumerr.ErrOutOfRange) {
+ 				return 0, ucumerr.Conversion(from, to, valueError(err, value, from, true))
+ 			}
+-			return out, nil
+ 		}
+ 		if !errors.Is(err, ErrNotRational) {
+ 			return 0, ucumerr.Conversion(from, to, err)
+@@ -338,7 +341,7 @@ func (s *Service) combine(v1, v2 Pair, op expr.Operator) (Pair, error) {
+ 		}
+ 		// El factor de la multiplicación o el cociente de las formas canónicas se calcula solo
+ 		// aquí: el camino del código compuesto no lo necesita (productResult).
+-		out, err := roundRat(decimal.MulRat(m1, m1, canonicalFactor(can1, can2, div)))
++		out, err := roundQuotient(canonicalQuotient(m1, can1, can2, div))
+ 		if err != nil {
+ 			return Pair{}, ucumerr.Validation(v1.Code, combineError(err, v1, v2, div, true))
+ 		}
+@@ -443,3 +446,16 @@ func (s *Service) mappedRats(t1, t2 *expr.Term, v1, v2 Pair) (m1, m2 *big.Rat, e
+ 	}
+ 	return m1, m2, nil
+ }
++
++func (s *Service) convertRounded(mapped *big.Rat, p convertParts) (float64, error) {
++	if s.specialUseForTerm(p.dstTerm) == nil {
++		return roundQuotient(decimal.NewQuotient(mapped).Mul(p.srcCan.Value.Rat()).Quo(p.dstCan.Value.Rat()))
++	}
++	decimal.MulRat(mapped, mapped, p.srcCan.Value.Rat())
++	decimal.QuoRat(mapped, mapped, p.dstCan.Value.Rat())
++	out, err := s.fromCanonicalRat(p.dstTerm, p.to, mapped)
++	if err != nil {
++		return 0, err
++	}
++	return roundRat(out)
++}
+diff --git a/internal/engine/engine.go b/internal/engine/engine.go
+index 1170e5f..24eab5f 100644
+--- a/internal/engine/engine.go
++++ b/internal/engine/engine.go
+@@ -84,6 +84,7 @@ type Service struct {
+ 	// inside the other: an acyclic chain expands each defined unit at most once,
+ 	// so a longer one is a cycle. Set in New.
+ 	maxDepth int
++	unitsOnly bool
+ }
+ 
+ // New creates a fully wired service.
+diff --git a/internal/engine/product.go b/internal/engine/product.go
+index 421f96f..3cd7150 100644
+--- a/internal/engine/product.go
++++ b/internal/engine/product.go
+@@ -215,15 +215,6 @@ func (p *productUnit) addPrefixExponent(pfx *model.Prefix, n int) {
+ // de los operandos: el de los prefijos que juntar los átomos cambió. Los átomos,
+ // los números y los prefijos que no se juntaron valen lo mismo en
+ // ambos lados y se cancelan.
+-func (p *productUnit) ratio() *big.Rat {
+-	r := decimal.FromInt(1)
+-	for pfx, e := range p.merges {
+-		if e != 0 {
+-			r = r.Mul(pfx.Value.Pow(e))
+-		}
+-	}
+-	return r.Rat()
+-}
+ 
+ // prefixRat returns the value of a prefix, or 1 for none.
+ func prefixRat(pfx *model.Prefix) *big.Rat {
+@@ -319,17 +310,25 @@ func (s *Service) productResult(t1, t2 *expr.Term, div bool, raw *big.Rat, can1,
+ 		}
+ 		return Pair{}, false, nil //nolint:nilerr // otro error de la cota deja la unidad canónica.
+ 	}
+-	var exact *big.Rat
+-	if pu.sameAs(t) {
+-		exact = decimal.QuoRat(new(big.Rat), raw, pu.ratio())
+-	} else if exact = s.factorResult(t, raw, can1, can2, div, want); exact == nil {
+-		return Pair{}, false, nil
++	var out float64
++	switch {
++	case !pu.sameAs(t):
++		q := s.factorResult(t, raw, can1, can2, div, want)
++		if q == nil {
++			return Pair{}, false, nil
++		}
++		out = q.Float64()
++	case len(pu.merges) == 0:
++		out, _ = raw.Float64()
++	default:
++		q := decimal.NewQuotient(raw)
++		for pfx, e := range pu.merges {
++			if e != 0 {
++				q.Quo(pfx.Value.Pow(e).Rat())
++			}
++		}
++		out = q.Float64()
+ 	}
+-	// Pasar a un prefijo menor puede llevar el valor más allá de lo que cabe en
+-	// float64 (un atolitro a la centésima potencia), donde el canónico aún cabe.
+-	// Un resultado que desbordó, o cayó bajo el rango normal donde float64 pierde
+-	// precisión, se deja al camino canónico.
+-	out, _ := exact.Float64()
+ 	if math.IsInf(out, 0) || (raw.Sign() != 0 && math.Abs(out) < smallestNormal) {
+ 		return Pair{}, false, nil
+ 	}
+@@ -339,11 +338,27 @@ func (s *Service) productResult(t1, t2 *expr.Term, div bool, raw *big.Rat, can1,
+ // factorResult es el valor de raw, v1 op v2 en las escalas canónicas, escrito en
+ // el código t: el exacto canónico dividido por el factor de t. Devuelve nil si t
+ // no se canonicaliza a la unidad want o si vale 0.
+-func (s *Service) factorResult(t *expr.Term, raw *big.Rat, can1, can2 *model.Canonical, div bool, want string) *big.Rat {
++func (s *Service) factorResult(t *expr.Term, raw *big.Rat, can1, can2 *model.Canonical, div bool, want string) *decimal.Quotient {
+ 	can, err := s.canonicalizeTerm(t, s.specialContextOf(t), 0)
+ 	if err != nil || can.Value.IsZero() || expr.ComposeCanonicalUnits(can) != want {
+ 		return nil
+ 	}
+-	exact := decimal.MulRat(new(big.Rat), raw, canonicalFactor(can1, can2, div))
+-	return decimal.QuoRat(exact, exact, can.Value.Rat())
++	return canonicalQuotient(raw, can1, can2, div).Quo(can.Value.Rat())
++}
++
++func canonicalQuotient(raw *big.Rat, can1, can2 *model.Canonical, div bool) *decimal.Quotient {
++	q := decimal.NewQuotient(raw).Mul(can1.Value.Rat())
++	if div {
++		return q.Quo(can2.Value.Rat())
++	}
++	return q.Mul(can2.Value.Rat())
++}
++
++func roundQuotient(q *decimal.Quotient) (float64, error) {
++	sign := q.Sign()
++	out := q.Float64()
++	if math.IsInf(out, 0) || out == 0 && sign != 0 {
++		return 0, ucumerr.ErrOutOfRange
++	}
++	return out, nil
+ }
+diff --git a/internal/engine/property.go b/internal/engine/property.go
+index 0ee4a8c..aabdc45 100644
+--- a/internal/engine/property.go
++++ b/internal/engine/property.go
+@@ -106,8 +106,9 @@ func (s *Service) canonicalFormsOfProperty(property string) (map[string]bool, er
+ 	}
+ 
+ 	forms := make(map[string]bool)
++	uo := &Service{model: s.model, parser: s.parser, cache: s.cache, defParser: s.defParser, baseByCode: s.baseByCode, arbitraryBases: s.arbitraryBases, handlers: s.handlers, maxDepth: s.maxDepth, unitsOnly: true}
+ 	for _, code := range codes {
+-		can, err := s.canonicalOfDefinition(code)
++		can, err := uo.canonicalOfDefinition(code)
+ 		if err != nil {
+ 			// A definition this package cannot canonicalize contributes nothing;
+ 			// the remaining units of the property still describe it.
+
+## Notas de la ronda 2 (a): operaciones por separado, base/prototipo 2
+case | min ns/op base/proto (delta) | median ns/op base/proto (delta) | allocs/op base/proto | pass
+Multiply/mg_dL | 1718/1501 (-12.6%) | 4206/2638.5 (-37.3%) | 89/79 | True
+Divide/mg_dL | 1815/1543 (-15.0%) | 3964.5/4474.5 (+12.9%) | 92/82 | False
+Multiply/km_mm | 1937/1855 (-4.2%) | 6080/4381 (-27.9%) | 110/101 | True
+Divide/km_mm | 1934/1759 (-9.0%) | 4580/4252 (-7.2%) | 112/103 | True
+Multiply/mm[Hg]_[in_i]2 | 2257/1998 (-11.5%) | 5248.5/4881.5 (-7.0%) | 107/97 | True
+Divide/mm[Hg]_[in_i]2 | 2326/2109 (-9.3%) | 3651/3886 (+6.4%) | 111/101 | False
+Convert/mg_dL | 567.6/555.5 (-2.1%) | 881.05/1552.5 (+76.2%) | 24/24 | False
+Convert/km_mm | 643.6/634.5 (-1.4%) | 1102.5/1345.5 (+22.0%) | 37/36 | False
+Convert/mm[Hg]_[in_i]2 | 1091/1098 (+0.6%) | 1726/2779.5 (+61.0%) | 48/48 | False
+Convert/mg_g | 711/669.2 (-5.9%) | 986.7/1468.5 (+48.8%) | 40/40 | False
+Convert/mm[Hg]_Pa | 1444/1402 (-2.9%) | 2519.5/3642 (+44.6%) | 70/70 | False
+Convert/mg.dL_g.L | 1797/1635 (-9.0%) | 3755/4376.5 (+16.6%) | 91/91 | False
+Convert/mm[Hg].[in_i]2_N | 2113/1923 (-9.0%) | 3401.5/5608.5 (+64.9%) | 94/94 | False
+Convert/dB_1 | 1494/1629 (+9.0%) | 2254.5/2822 (+25.2%) | 61/65 | False
+Convert/[pH]_mol/L | 2861/3116 (+8.9%) | 5492/6543 (+19.1%) | 124/131 | False
+
+# Ronda 3 del plan
+## Notas de (a)
+Round 3, check 1 setup. Read §§3.1–3.3 and the third evidence diff. Verified git resolves 6fc0e81 to 6fc0e81d74795c38e4ba98daeced77b27b530e4a. Using its archived source as the independent baseline. Go 1.27.2 darwin/arm64.
+Check 1. Ran TestPL3 with Go test overlays against the archived release and this tree, then cmp .gotmp/pl3/{base,proto}.out. All 32,880 records identical, including float64 bits, error chain types and full text, and ConversionError From/To. Covered ordinary, special source/destination/both, exact and irrational, signed zeros, finite extremes, nonfinite, malformed/incomparable units, and custom zero/negative scales in both vocabularies. Convert returns only a float64 and an error. Examples from the release: 0 Cel → K = 273.15; 0 K → Cel = −273.15; 0 1 → dB is a domain error; 0 0 → 0 is division by zero. §3.2 must restrict the zero shortcut to a successfully mapped rational zero, after both destination guards, for an ordinary destination.
+Check 2a. go run .gotmp/pl3/round.go compared 30,240 signed quotient results (bits and pre-consumption sign) to big.Rat, including shared factors, widely different sizes, ties and perturbations at underflow, subnormal, normal and overflow boundaries. All matched. §3.1 lines 59–67 need an exact-zero base case before normalization; zero cannot yield a 66/67-bit quotient. Normalize absolute magnitudes and reapply the saved sign (Quo by a negative Rat can leave a negative denominator).
+Check 2b. go run .gotmp/pl3/cases.go in both modules: Multiply(SmallestNonzeroFloat64 km, 1 s) returns 4.94e−321 m.s. The §3.2 no-merge rule must round raw and still apply productResult’s Inf/subnormal fallback (product.go); returning raw as the answer gives 5e−324 km.s. Convert(5e−324,mm,m) returns a wrapped ErrOutOfRange naming the original value and source; unlike productResult, a representable nonzero subnormal is allowed. For both paths the plan should specify the existing post-rounding tests. The prototype keeps them. The reduced destination path and non-rational fallback also agree with the oracle. Warm AllocsPerRun(1000) shows dB→1 61/61, [pH]→mol/L 124/124, 0 km→mm 21/15. Newly checked inverse conversions 1→dB 76/77, mol/L→[pH] 153/157, K→Cel 66/70. The irrational destination is looked up again both by fromCanonicalRat and by convertFloat; §7 identifies only the affine example.
+Check 1 supplement. go test -count=1 -run '^TestExactSweepGolden$' . passed in 12.225 s.
+Check 3, figures. Parsed the numbered evidence with Python; ran go test -count=1 -run '^TestP025Digest$' -v . and reproduced e99bab282d869efe (eight SHA-256 bytes, 150,000 Multiply/Divide pairs). §§1/7 four timings match lines 8–25 for prototype 1, with Property cold (warm is 4.75/1.042 µs). §1's sixfold maximum does not hold across the unchanged methods: lines 28/55 give 22.13× for CanonicalRat, 29/56 give 15.75× for IsComparable. The 90–96% GCD profile and load independence have no profile in the linked evidence. §7's five Convert cases give 353.4–704.5 ms on base and 78.3–403.9 ms on prototype 2 (lines 30–50, 417–425), not 310–850 and 79–404. The evidence's third-prototype section records only the digest.
+Check 3 continued. For §4, lines 31–51 support 379.4–501.8 ms for 4/5 ConvertRat calls in the baseline run; lines 58–78 in the other run give 747.9–2523.4 ms, none in that interval. 256.2 ms IsComparable was k=1,e=500 in a file labeled machine load 20–40, not an independently documented idle run. No raw coprime/chain series in linked evidence; §8 attributes the chain cost to round 1. For §5, 0.5 s, 40 alternations and 5% are criteria; 76.2% median change is documented for mg→dL (a noncomparable pair, minimum −2.1%). No coefficient allocation series or workload beyond the number of zeros in the evidence. For §7, round-2 minimum and allocation ranges agree for Multiply/Divide. The comparable ordinary Convert rows give −9.0% to −2.9%, not −14% to flat; the other near-flat cases include incomparable pairs. No raw timings for Cel→[degF], or outputs/counts for the 349926/154920 quotient and 108300 public-results comparisons in the linked file. Attribute these to specific unarchived runs or attach them.
+Check 2c. go run -overlay=.gotmp/pl3/trace.json .gotmp/pl3/mixed.go instruments offsetHandler.toCanonicalRat with one print and calls Convert(1,Cel,[lnK]) once, where [lnK] is a custom ln(1 K) scale. Two affine source mappings were observed. In convertRounded the reduced destination rejects non-rational conversion; Convert re-enters convertFloat with the original input, which maps Cel again via mapSpecial/ToCanonicalExact. §3.2 promises one mapping; selecting the non-rational route before applying the affine mapping avoids this duplication. This is distinct from the known Cel→[degF] destination lookup.
+Prior resolutions, units. TestPL3Units overlays only the known uncompilable product_ratio_test.go for this isolated check. Compared full vs units-only per official base/defined code plus m1393 and m.B[W], in both vocabularies: presence, error type/text, canonical unit string, zero and 0/1 scalar all match. canonicalOfDefinition still avoids checkBound at entry, atomBound remains on expansion and defCanonical is separate in the temporary service. The native-unit-first change is specified in §3.3 but still pending in the prototype (canonicalize.go:192 precedes :198; bound.go:174 precedes :177). §6 retains the previously identified six mutation moves and excludes the four named architecture-dependent atoms from the proposed fingerprint.
+Final verification. UCUM_SWEEP_HEAVY=1 go test -count=1 -timeout 8m -run '^TestExactSweepHeavyGolden$' -v . also passed (9.36 s). The timing comparisons above quote the recorded runs; this review did not rerun 40 alternating latency samples. Files for the repeatable differential and instrumentation commands are under .gotmp/pl3; the plan and prototype sources were not edited.
+## Notas de (b)
+
+## Round 3
+- Source inventory (`rg -n 'unitsOnly|canonicalOfDefinition|expandDefinition|definitionBound' internal/engine`, `cat internal/engine/{canonicalize,property}.go`): the prototype constructs a temporary service per property. Both special-reference sites format before checking NativeUnit. The full-mode entry already parses definition text and sets the entry context.
+- Mutation inventory before edits: Python loaded scripts/mutations.py using runpy and counted every old string in its target file (the harness requires exactly one). Only K351/K354/K356/K358/K363/K368 missed, exactly as listed. K1–3 target roundRat, separate from roundQuotient. Makefile confirms make mutations additionally needs the package corpus.
+- Initial build: `go test -run '^TestProductRatioRaisesEachPrefixOnce$' ./internal/engine` failed only at pu.ratio (line 238). Adapted the test to measure the production replacement, starting with the independently expected ratio so the expected rounded result is exactly one even for 10^2400.
+- Adapted ratio check: same command with -v passes (272, 272, 20,368 bytes, limit 65,536). It invokes the same helper as productResult.
+- First baseline capture failed at setup: git archive from the nested working directory produced no engine tree. Retried from the repository root with extraction still confined to .gotmp/base.
+- Independent oracle: `PL3_CAPTURE="$PWD/testdata/review-pl3-definitions.json" go -C .gotmp/base test -v -count=1 -run '^TestReviewDefinitions$' ./internal/engine`, using git archive of 6fc0e81. Per vocabulary: official 312 rows, zero skipped; augmented XML plus direct probes 334 rows, 12 skipped. Captured each form, zero flag and every wrapped error type/message.
+- `go test -count=1 -v -run '^TestReviewDefinitions$' ./internal/engine` passed: all 1,292 oracle rows matched individually, including skips, exact error chains and zero flags. All successful units-only scalars were 0 or 1. The custom property set also matched. Exact fixture and baseline rows remain in internal/engine/review_pl3_test.go and testdata/review-pl3-definitions.json.
+- `go test -race -v -count=1 -run '^TestReviewIsolation$' ./internal/engine` passed in both orders and concurrently; full value 882 m2, units-only nested value 1.
+- Re-ran the mutation harness's literal-count preflight after §3.3 implementation (runpy.run_path + src.count(old) for all edits). In addition to the six listed, K210, K211, K213, K215 and K327 now have absent anchors. The first four target the nested memo; K327 targets the old reference selection in bound.go. These are consequences of this implementation, not all inevitable for every implementation.
+- Inspected baseline JSON rows for m1393, [wide]199, [over], [context], m.B[W], [preparse]. Literal m1393 fails in the parser at ±1000. [wide]199 (where [wide] = m1000/m993) succeeds as m1393 although the caller bound rejects it. [over] fails at 1,587,226 bits. Nested m.B[W] succeeds; at entry it raises the algebraic nonlinear-scale error. A parsed 0.5 reference is zero and m/Cel raises division by zero.
+- `go test -count=1 -run '^TestReviewQuotient$' ./internal/decimal` passes. Independent Rat oracle uses float bits, negative denominators via Quo, common factors via uncancelled Quo/Mul, signed underflow, halfway ± a rational perturbation, subnormal/normal and finite/infinite boundaries, exponent gaps and 1,000 seeded random fractions. Input copies checked after consumption.
+- `go test -v -count=1 -run '^TestReview(EntryMemo|ConvertZero)$' ./internal/engine`: both entry/nested orders pass. A successful entry must not populate the nested memo. §3.2's “Un valor 0 da 0” applies only to mapped zero with a validated ordinary destination: 0 Cel→K = 273.15, 0 dB→1 = 1, 0 K→zero-valued K errors. 1 custom [ice] (=273.15 K) → Cel is exactly zero: this distinguishes early rounding before an affine destination without bypassing its handler.
+- `go test -run '^$' -bench '^BenchmarkReviewNative$' -benchtime=500x -count=1 ./internal/engine`: fixed native handler with 10^16 vs 10^8192 coefficient, definitionBound 16 B/2 allocs for both; canonicalOfDefinition 793 B/31 allocs for both. §6's form/error comparison cannot detect eagerly formatting and discarding the reference; this separate per-site allocation measurement can.
+- `go -C .gotmp/base test -count=1 -v -run '^TestReviewFingerprint$' .`: generated the §6-style oracle on arm64 from 6fc0e81, with all three operations, the four named exclusions and 75,000 deliberately comparable Convert pairs. Full digest d3059858f531653a44a40c899b8104646f23ecac6cdd3f67b97482231c79e1fd. The older e99bab282d869efe evidence is for a different corpus/operations.
+- Same baseline fingerprint with GOARCH=amd64 passed against the arm64 hash.
+- `go test -count=1 -v -run '^TestReviewFingerprint$' .` passed against the fixed v4.6.0 digest in the review implementation, arm64.
+- Mutant sticky, `go test -count=1 -failfast -run ^TestReviewQuotient$ ./internal/decimal`: KILLED; review_pl3_test.go:43: rounding: got 0x1p+00 want 0x1.0000000000001p+00
+- Mutant 53-bit, `go test -count=1 -failfast -run ^TestReviewQuotient$ ./internal/decimal`: KILLED; review_pl3_test.go:43: rounding: got 0x1.fffffffffffffp-01 want 0x1p+00
+- Mutant den sign, `go test -count=1 -failfast -run ^TestReviewQuotient$ ./internal/decimal`: KILLED; review_pl3_test.go:43: rounding: got 0x0p+00 want -0x0p+00
+- Mutant Quo=Mul, `go test -count=1 -failfast -run ^TestReviewQuotient$ ./internal/decimal`: KILLED; review_pl3_test.go:43: rounding: got 0x1.0d69a06b260cdp+04 want 0x1p+00
+- Mutant alias num, `go test -count=1 -failfast -run ^TestReviewQuotient$ ./internal/decimal`: KILLED; review_pl3_test.go:46: borrowed operand
+- Mutant alias den, `go test -count=1 -failfast -run ^TestReviewQuotient$ ./internal/decimal`: KILLED; review_pl3_test.go:46: borrowed operand
+- Mutant ignore zero, `go test -count=1 -failfast -run ^TestReviewDefinitions$ ./internal/engine`: KILLED; review_pl3_test.go:107: custom=false insensitive=false entries=312 skipped=0
+
+# Cierre: tools/costcodes sobre el arbol final
+CanonicalRat(2 bits, '1000)                                        convert median    1.568ms  range [1.503ms, 1.851ms]  ok
+CanonicalRat(2 bits, '1000.'1000)                                  convert median     4.42ms  range [2.713ms, 4.541ms]  ok
+CanonicalRat(2 bits, '1000.'1000.'1000)                            reject  median        8µs  range [8µs, 10µs]  ok
+CanonicalRat(2 bits, '1000/'1000.'1000)                            reject  median       13µs  range [9µs, 27µs]  ok
+CanonicalRat(2 bits, Gb1000)                                       convert median    1.303ms  range [543µs, 1.578ms]  ok
+CanonicalRat(2 bits, Ym1000.Ym1000.Ym1000.Ym1000.Ym…(83 bytes))    convert median    17.65ms  range [12.793ms, 18.183ms]  ok
+CanonicalRat(2 bits, Ym1000.Ym1000.Ym1000.Ym1000.Ym…(90 bytes))    reject  median        7µs  range [4µs, 8µs]  ok
+CanonicalRat(2 bits, Ym1000.Ym1000.Ym1000.Ym1000.Ym…(1021 bytes))  reject  median       35µs  range [19µs, 75µs]  ok
+CanonicalRat(2 bits, '40/'-40.'40/'-40.'40/'-40.'40…(899 bytes))   reject  median       55µs  range [55µs, 153µs]  ok
+CanonicalRat(2 bits, '20.'20.'20.'20.'20/'20.'20.'20.'20.'20)      convert median    2.944ms  range [1.691ms, 3.365ms]  ok
+CanonicalRat(2 bits, [pi]1000.[pi]1000.[pi]1000.[pi…(44 bytes))    reject  median        7µs  range [3µs, 7µs]  ok
+CanonicalRat(2 bits, [pi]200.[pi]200.[pi]200.[pi]200.[pi]200)      convert median   14.929ms  range [11.343ms, 23.24ms]  ok
+CanonicalRat(2 bits, 10*-9999)                                     error   median       10µs  range [9µs, 10µs]  ok (…M code "10*-9999" at position 3: parse "10*-9999": exponent is too large: -9999, the limit is ±1000)
+CanonicalRat(2 bits, 10*1000.10*1000.10*1000.10*100…(79 bytes))    convert median      544µs  range [52µs, 1.369ms]  ok
+CanonicalRat(2 bits, 10*1000.10*1000.10*1000.10*100…(799 bytes))   convert median    7.607ms  range [7.393ms, 9.874ms]  ok
+Convert(1, W.'1000.rad-1000 -> B[W])                               convert median    39.32ms  range [33.153ms, 58.697ms]  ok
+Convert(1, W.'100.rad-100 -> B[W])                                 convert median      628µs  range [487µs, 5.659ms]  ok
+Convert(1, '20.'20.'20.'20 -> [pH])                                error   median      832µs  range [207µs, 3.571ms]  ok (cannot convert "'20.'20.'20.'20" to "[pH]": units are not comparable: rad80 vs m-3)
+Convert(1, mol.mol.mol.mol.mol.mol.mol.mo…(49 bytes) -> [pH])      convert median       30µs  range [27µs, 38µs]  ok
+Convert(1, Ym1000.Ym1000.Ym1000.Ym1000.Ym…(83 bytes) -> B[W])      error   median   31.787ms  range [14.613ms, 88.204ms]  ok (…0.Ym1000.Ym1000.Ym1000.Ym1000.Ym1000.Ym1000" to "B[W]": units are not comparable: m12000 vs g.m2.s-3)
+ConversionFactor(YLmb1000, yLmb1000)                               convert median   22.967ms  range [19.34ms, 106.593ms]  ok
+ConversionFactor(y[mu_0]1000, Y[mu_0]-1000)                        error   median    2.877ms  range [1.094ms, 4.22ms]  ok (…"y[mu_0]1000" to "Y[mu_0]-1000": units are not comparable: C-2000.g1000.m1000 vs C2000.g-1000.m-1000)
+ConversionFactor(y[mu_0]-1000, [mu_0]-1000)                        convert median    10.36ms  range [3.507ms, 72.44ms]  ok
+ConversionFactor(Ym1000.Ym1000.Ym1000.Ym1000.Ym…(83 bytes), Ym1000.Ym1000.Ym1000.Ym1000.Ym…(83 bytes)) convert median   45.335ms  range [31.59ms, 55.49ms]  ok
+ConversionFactor(Ym1000.Ym1000.Ym1000.Ym1000.Ym…(83 bytes), Ym1000.Ym1000.Ym1000.Ym1000.Ym…(90 bytes)) reject  median   13.409ms  range [13.121ms, 26.874ms]  ok
+ConversionFactor(Ym1000.Ym1000.Ym1000.Ym1000.Ym…(90 bytes), Ym1000.Ym1000.Ym1000.Ym1000.Ym…(83 bytes)) reject  median       14µs  range [9µs, 14µs]  ok
+ConvertRat(16383 bits, mol.mol/mol.mol/mol.mol/mol.mo…(803 bytes) -> mol) convert median      353µs  range [211µs, 486µs]  ok
+ConvertRat(16383 bits, mol.10*23/10*23.10*23/10*23.10…(843 bytes) -> mol) convert median      127µs  range [116µs, 471µs]  ok
+ConvertRat(16383 bits, mol/mol.mol/mol.mol/mol.mol/mo…(319 bytes) -> mol) convert median      170µs  range [72µs, 357µs]  ok
+ConvertRat(16379 bits, mol/mol.mol/mol.mol/mol.mol/mo…(319 bytes) -> mol) convert median      186µs  range [149µs, 229µs]  ok
+ConvertRat(16383 bits, 10*23/10*23.10*23/10*23.10*23/…(239 bytes) -> 1) convert median       61µs  range [58µs, 65µs]  ok
+ConvertRat(16379 bits, 10*23/10*23.10*23/10*23.10*23/…(239 bytes) -> 1) convert median       69µs  range [33µs, 100µs]  ok
+ConvertRat(16383 bits, mol/mol.mol/mol.mol/mol.mol/mo…(479 bytes) -> mol/mol.mol/mol.mol/mol.mol/mo…(479 bytes)) convert median      422µs  range [269µs, 461µs]  ok
+ConvertRat(16383 bits, [pi]20.[pi]20.[pi]20.[pi]20.[p…(69 bytes) -> 1) convert median    1.655ms  range [1.205ms, 2.891ms]  ok
+ConvertRat(16383 bits, '12.''12.deg12.gon12.'12.''12.…(167 bytes) -> '12.''12.deg12.gon12.'12.''12.…(167 bytes)) convert median   14.449ms  range [12.259ms, 15.322ms]  ok
+ConvertRat(16383 bits, '1000.'1000 -> ''1000.''1000)               convert median   11.851ms  range [7.935ms, 13.892ms]  ok
+ConvertRat(16383 bits, [pi]1000.[pi]1000.[pi]440 -> Ybit1000)      reject  median        7µs  range [5µs, 11µs]  ok
+ConvertRat(16383 bits, '20.'20.'20.'20.'20 -> ''20.''20.''20.''20.''20) convert median    1.803ms  range [1.61ms, 1.819ms]  ok
+ConvertRat(16383 bits, Ym1000 -> ym-1000)                          error   median      215µs  range [122µs, 307µs]  ok (cannot convert "Ym1000" to "ym-1000": units are not comparable: m1000 vs m-1000)
+CanonicalRat(16383 bits, Ym1000)                                   convert median      102µs  range [93µs, 105µs]  ok
+CanonicalRat(16383 bits, y[mu_0]-1000)                             convert median    3.445ms  range [3.433ms, 14.614ms]  ok
+ConvertRat(16379 bits, '1000.'1000 -> ''1000.''1000)               convert median   27.955ms  range [15.821ms, 93.362ms]  ok
+ConvertRat(16379 bits, [pi]1000.[pi]1000.[pi]440 -> Ybit1000)      reject  median        8µs  range [3µs, 9µs]  ok
+ConvertRat(16379 bits, '20.'20.'20.'20.'20 -> ''20.''20.''20.''20.''20) convert median    1.872ms  range [1.001ms, 2.295ms]  ok
+ConvertRat(16379 bits, Ym1000 -> ym-1000)                          error   median      125µs  range [121µs, 600µs]  ok (cannot convert "Ym1000" to "ym-1000": units are not comparable: m1000 vs m-1000)
+CanonicalRat(16379 bits, Ym1000)                                   convert median    1.546ms  range [752µs, 2.427ms]  ok
+CanonicalRat(16379 bits, y[mu_0]-1000)                             convert median    3.682ms  range [2.587ms, 4.946ms]  ok
+CanonicalRat(16383 bits, Cel)                                      convert median       12µs  range [10µs, 74µs]  ok
+ConvertRat(16383 bits, Cel -> K)                                   convert median       16µs  range [15µs, 712µs]  ok
+ConvertRat(16383 bits, K -> Cel)                                   convert median       21µs  range [13µs, 76µs]  ok
+CanonicalRat(16383 bits, mCel)                                     convert median       15µs  range [15µs, 67µs]  ok
+ConvertRat(16383 bits, mCel -> K)                                  convert median       26µs  range [14µs, 196µs]  ok
+ConvertRat(16383 bits, K -> mCel)                                  convert median       12µs  range [11µs, 12µs]  ok
+CanonicalRat(16383 bits, [degF])                                   convert median       54µs  range [12µs, 2.42ms]  ok
+ConvertRat(16383 bits, [degF] -> K)                                convert median       15µs  range [12µs, 24µs]  ok
+ConvertRat(16383 bits, K -> [degF])                                convert median       14µs  range [12µs, 18µs]  ok
+CanonicalRat(16383 bits, [degRe])                                  convert median       14µs  range [14µs, 50µs]  ok
+ConvertRat(16383 bits, [degRe] -> K)                               convert median       17µs  range [14µs, 114µs]  ok
+ConvertRat(16383 bits, K -> [degRe])                               convert median       16µs  range [14µs, 18µs]  ok
+CanonicalRat(16383 bits, [pH])                                     error   median       14µs  range [13µs, 21µs]  ok (ucum: "[pH]": unit conversion is not rational: no exact rational result exists)
+CanonicalRat(16379 bits, Cel)                                      convert median       17µs  range [13µs, 18µs]  ok
+ConvertRat(16379 bits, Cel -> K)                                   convert median       17µs  range [17µs, 1.775ms]  ok
+ConvertRat(16379 bits, K -> Cel)                                   convert median       31µs  range [14µs, 33µs]  ok
+CanonicalRat(16379 bits, mCel)                                     convert median       15µs  range [15µs, 16µs]  ok
+ConvertRat(16379 bits, mCel -> K)                                  convert median       17µs  range [16µs, 18µs]  ok
+ConvertRat(16379 bits, K -> mCel)                                  convert median       19µs  range [18µs, 32µs]  ok
+CanonicalRat(16379 bits, [degF])                                   convert median       28µs  range [16µs, 230µs]  ok
+ConvertRat(16379 bits, [degF] -> K)                                convert median       17µs  range [17µs, 18µs]  ok
+ConvertRat(16379 bits, K -> [degF])                                convert median       21µs  range [19µs, 23µs]  ok
+CanonicalRat(16379 bits, [degRe])                                  convert median       16µs  range [16µs, 20µs]  ok
+ConvertRat(16379 bits, [degRe] -> K)                               convert median       32µs  range [20µs, 40µs]  ok
+ConvertRat(16379 bits, K -> [degRe])                               convert median       13µs  range [11µs, 17µs]  ok
+CanonicalRat(16379 bits, [pH])                                     error   median       22µs  range [16µs, 44µs]  ok (ucum: "[pH]": unit conversion is not rational: no exact rational result exists)
+Multiply(0 '1000.''1000, 0 deg1000.gon1000)                        convert median  101.194ms  range [97.728ms, 157.558ms]  ok
+Multiply(0 Ym500, 0 ym500)                                         convert median      168µs  range [156µs, 473µs]  ok
+Multiply(0 Ym1000.Ym1000.Ym1000.Ym1000.Ym…(55 bytes), 0 Ym1000.Ym1000.Ym1000.Ym1000.Ym…(55 bytes)) error   median   43.891ms  range [15.46ms, 49.26ms]  ok (…Ym1000.Ym1000: value is out of the range of float64; the exact API (NewExact) gives it as a *big.Rat)
+Multiply(0 Ym1000.Ym1000.Ym1000.Ym1000.Ym…(83 bytes), 0 Ym1000.Ym1000.Ym1000.Ym1000.Ym…(83 bytes)) error   median    31.54ms  range [26.036ms, 49.836ms]  ok (…Ym1000.Ym1000: value is out of the range of float64; the exact API (NewExact) gives it as a *big.Rat)
+Divide(0 Ym1000.Ym1000.Ym1000.Ym1000.Ym…(83 bytes), 0 Ym1000.Ym1000.Ym1000.Ym1000.Ym…(83 bytes)) convert median   16.031ms  range [15.805ms, 20.853ms]  ok
+Multiply(0 Ym1000.Ym1000.Ym1000.Ym1000.Ym…(90 bytes), 0 m)         reject  median        4µs  range [3µs, 8µs]  ok
+Multiply(0 '12.''12.deg12.gon12.'12.''12.…(839 bytes), 0 '12.''12.deg12.gon12.'12.''12.…(839 bytes)) convert median  244.555ms  range [238.856ms, 253.424ms]  ok
+Multiply(0 [pi]20.[pi]20.[pi]20.[pi]20.[p…(69 bytes), 0 [pi]20.[pi]20.[pi]20.[pi]20.[p…(69 bytes)) convert median    1.559ms  range [1.52ms, 2.27ms]  ok
+Multiply(0 mol/mol.mol/mol.mol/mol.mol/mo…(319 bytes), 0 mol/mol.mol/mol.mol/mol.mol/mo…(319 bytes)) convert median      153µs  range [152µs, 163µs]  ok
+Divide(0 10*23/10*23.10*23/10*23.10*23/…(359 bytes), 0 10*23/10*23.10*23/10*23.10*23/…(359 bytes)) convert median      113µs  range [104µs, 135µs]  ok
+New with a [pi] of MaxValueBits bits                               convert median   74.521ms  range [66.894ms, 87.652ms]  ok
+New with a [pi] of MaxValueBits+1 bits                             reject  median   73.924ms  range [65.541ms, 74.709ms]  ok
+Multiply(0 m999, 0 qm) with q = 10^-9999                           reject  median    1.816ms  range [1.603ms, 1.845ms]  ok
+Divide(0 m999, 0 /qm) with q = 10^-9999                            reject  median    1.769ms  range [1.585ms, 1.841ms]  ok
+PowerThenReduce: Multiply                                          convert median   27.331ms  range [26.737ms, 28.363ms]  ok
+PowerThenReduce: Divide                                            convert median   25.652ms  range [25.604ms, 26.828ms]  ok
+ManyNetPowers: Multiply                                            convert median   68.082ms  range [65.556ms, 70.392ms]  ok
+ManyNetPowers: Divide                                              convert median   71.834ms  range [66.093ms, 72.242ms]  ok
+DifferentPowers: Multiply                                          convert median   14.621ms  range [13.837ms, 16.361ms]  ok
+DifferentPowers: Divide                                            convert median   15.331ms  range [14.189ms, 15.381ms]  ok
+Property: ValidateInProperty over 16 custom units                  convert median    2.168ms  range [2.166ms, 4.363ms]  ok
+1872 official forms (unit, prefix '', Y or y, exponent +-1000): worst 1.27ms (Gb1000), 0 over the bound
+worst case that converts: 253.424ms (Multiply(0 '12.''12.deg12.gon12.'12.''12.…(839 bytes), 0 '12.''12.deg12.gon12.'12.''12.…(839 bytes)))

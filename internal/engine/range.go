@@ -518,6 +518,17 @@ func roundRat(exact *big.Rat) (float64, error) {
 	return out, nil
 }
 
+// roundQuotient es roundRat para un cociente sin reducir, con la misma regla.
+// Gasta q.
+func roundQuotient(q *decimal.Quotient) (float64, error) {
+	sign := q.Sign()
+	out := q.Float64()
+	if math.IsInf(out, 0) || out == 0 && sign != 0 {
+		return 0, ucumerr.ErrOutOfRange
+	}
+	return out, nil
+}
+
 // valueError agrega al error de rango el valor y la unidad que lo produjeron,
 // y, si el resultado es exacto, dónde obtenerlo: la API exacta no redondea.
 func valueError(err error, value float64, code string, exact bool) error {

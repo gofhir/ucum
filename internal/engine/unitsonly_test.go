@@ -1,0 +1,175 @@
+package engine
+
+import (
+	"errors"
+	"fmt"
+	"math/big"
+	"reflect"
+	"strings"
+	"testing"
+
+	"github.com/gofhir/ucum/v4/internal/expr"
+	"github.com/gofhir/ucum/v4/internal/ucumerr"
+)
+
+// Plan 025 §3.3: la expansión de solo unidades contra la completa, que es el
+// oráculo, definición por definición: en el conjunto de formas de una propiedad
+// una igual taparía a otra que falta.
+
+// probeUnit es una unidad propia de la propiedad «probe property».
+func probeUnit(code, def, value string) string {
+	return fmt.Sprintf(`<unit Code=%q CODE=%q isMetric="no"><name>x</name><property>probe property</property><value Unit=%q UNIT=%q value=%q/></unit>`,
+		code, strings.ToUpper(code), def, strings.ToUpper(def), value)
+}
+
+// brokenXML es el XML oficial con definiciones de valor 0, prefijo 0, división
+// por cero, ciclo, sobre la cota, contexto especial y escalas con
+// coeficiente decimal y con unidad nativa.
+func brokenXML(t *testing.T) string {
+	t.Helper()
+	extra := `<prefix Code="qa" CODE="QA"><name>zero</name><value value="0"/></prefix>`
+	for _, u := range [][3]string{
+		{"[zero]", "m", "0"}, {"[zeroDiv]", "s/[zero]", "2"}, {"[zeroNeg]", "qam-1", "2"}, {"[zeroPower]", "qam0", "3"},
+		{"[cyca]", "[cycb]", "1"}, {"[cycb]", "[cyca]", "2"},
+		// [wide] vale m7, así que [wide]199 es m1393: el código de una unidad que
+		// la cota de quien llama rechazaría y la de átomo acepta.
+		{"[wide]", "m1000/m993", "1"}, {"[wide]199", "s", "1"}, {"[over]", "[wide]199", "1"},
+		// «m.B[W]» vale dentro de una definición y es error como entrada.
+		{"[context]", "m.B[W]", "1"}, {"m.B[W]", "s", "1"},
+		{"[unknown]", "[absent]", "1"}, {"[preparse]", "m/Cel", "1"}, {"[shared]", "21.m", "1"},
+	} {
+		extra += probeUnit(u[0], u[1], u[2])
+	}
+	xml := boundXML(t, extra)
+	// Cel pasa a valer 0.5.K, que UCUM lee como 0·5·K, y %[slope] lleva un
+	// coeficiente y una unidad declarada que su unidad nativa no usa.
+	xml = strings.Replace(xml, `name="Cel" value="1"`, `name="Cel" value="0.5"`, 1)
+	return strings.Replace(xml, `name="100tan" value="1" Unit="deg"`, `name="100tan" value="7.5" Unit="[absent]"`, 1)
+}
+
+// chain son los tipos y textos de un error y de los que envuelve.
+func chain(err error) (out []string) {
+	for ; err != nil; err = errors.Unwrap(err) {
+		out = append(out, fmt.Sprintf("%T %v", err, err))
+	}
+	return out
+}
+
+func TestUnitsOnlyExpansionMatchesFull(t *testing.T) {
+	for _, custom := range []bool{false, true} {
+		for _, insensitive := range []bool{false, true} {
+			t.Run(fmt.Sprintf("custom=%t,insensitive=%t", custom, insensitive), func(t *testing.T) {
+				xml := boundXML(t, "")
+				if custom {
+					xml = brokenXML(t)
+				}
+				// Un servicio para cada modo: ninguno ve la memoria del otro.
+				var svc [3]*Service
+				for i := range svc {
+					s, err := New(strings.NewReader(xml), insensitive)
+					if err != nil {
+						t.Fatal(err)
+					}
+					svc[i] = s
+				}
+				full, units, cold := svc[0], svc[1], svc[2]
+				var codes []string
+				for _, u := range full.model.BaseUnits {
+					codes = append(codes, u.Code)
+				}
+				for _, u := range full.model.DefinedUnits {
+					codes = append(codes, u.Code)
+				}
+				if custom {
+					codes = append(codes, "qam", "m/0", "m1393", "[zero]0", "[zero]-1", "0.m", "[zero].Cel")
+				}
+				forms := map[string]string{}
+				failed := map[string]error{}
+				for _, code := range codes {
+					want, werr := full.canonicalOfDefinition(code, fullExpansion)
+					got, gerr := units.canonicalOfDefinition(code, unitsOnly)
+					if !reflect.DeepEqual(chain(werr), chain(gerr)) {
+						t.Errorf("%s: units only gives %v, full gives %v", code, chain(gerr), chain(werr))
+						continue
+					}
+					if werr != nil {
+						failed[code] = werr
+						continue
+					}
+					forms[code] = expr.ComposeCanonicalUnits(want)
+					if f := expr.ComposeCanonicalUnits(got); f != forms[code] {
+						t.Errorf("%s: units only gives %q, full gives %q", code, f, forms[code])
+					}
+					// El valor es 0 si el completo lo es, y 1 si no.
+					one := big.NewRat(int64(want.Value.Rat().Sign()*want.Value.Rat().Sign()), 1)
+					if got.Value.Rat().Cmp(one) != 0 {
+						t.Errorf("%s: units only has the value %s, want %s", code, got.Value.Rat().RatString(), one.RatString())
+					}
+				}
+				for _, property := range cold.Properties() {
+					want := map[string]bool{}
+					for _, code := range cold.codesByProperty[property] {
+						if form, ok := forms[code]; ok {
+							want[form] = true
+						}
+					}
+					got, err := cold.canonicalFormsOfProperty(property)
+					if err != nil || !reflect.DeepEqual(got, want) {
+						t.Errorf("forms of %q = %v, %v, want %v", property, got, err, want)
+					}
+				}
+				if !custom {
+					return
+				}
+				// Que el XML propio pruebe lo que dice probar.
+				for code, target := range map[string]error{
+					"[over]": ucumerr.ErrValueTooLarge, "[zeroDiv]": ucumerr.ErrDivisionByZero,
+					"[zeroNeg]": ucumerr.ErrDivisionByZero, "m/0": ucumerr.ErrDivisionByZero,
+				} {
+					if !errors.Is(failed[code], target) {
+						t.Errorf("%s: %v, want %v", code, failed[code], target)
+					}
+				}
+				for _, code := range []string{"[cyca]", "m.B[W]", "[unknown]", "[preparse]"} {
+					if failed[code] == nil {
+						t.Errorf("%s does not fail", code)
+					}
+				}
+				for _, code := range []string{"[zero]", "[context]", "[wide]199", "%[slope]", "Cel"} {
+					if failed[code] != nil {
+						t.Errorf("%s: %v", code, failed[code])
+					}
+				}
+				term, err := cold.parseDefinition("[wide]199")
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err := cold.checkBound(term, ucumerr.MaxValueBits); !errors.Is(err, ucumerr.ErrValueTooLarge) {
+					t.Errorf("the bound of [wide]199 for a caller: %v, want ErrValueTooLarge", err)
+				}
+			})
+		}
+	}
+}
+
+// Con un mismo servicio, ninguno de los dos modos lee lo que el otro guardó de
+// una definición: [shared] vale 21.m, así que la completa da 21 y la de solo
+// unidades 1, en los dos órdenes.
+func TestUnitsOnlyAndFullDoNotShareACache(t *testing.T) {
+	for _, order := range [][]expansionMode{{fullExpansion, unitsOnly}, {unitsOnly, fullExpansion}} {
+		s := boundService(t, probeUnit("[shared]", "21.m", "1"))
+		for _, mode := range order {
+			want := big.NewRat(21, 1)
+			if mode == unitsOnly {
+				want = big.NewRat(1, 1)
+			}
+			can, err := s.canonicalOfDefinition("[shared]", mode)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if can.Value.Rat().Cmp(want) != 0 {
+				t.Errorf("order %v: units only %t gives %s, want %s", order, bool(mode), can.Value.Rat().RatString(), want.RatString())
+			}
+		}
+	}
+}
