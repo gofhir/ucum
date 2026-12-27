@@ -5,9 +5,9 @@ import (
 	"fmt"
 	"math/big"
 
+	"github.com/gofhir/ucum/v4/internal/decimal"
 	"github.com/gofhir/ucum/v4/internal/expr"
 	"github.com/gofhir/ucum/v4/internal/model"
-
 	"github.com/gofhir/ucum/v4/internal/ucumerr"
 )
 
@@ -65,17 +65,22 @@ func (s *Service) ConversionFactor(from, to string) (*big.Rat, error) {
 	if dstCan.Value.IsZero() {
 		return nil, ucumerr.Conversion(from, to, ucumerr.ErrDivisionByZero)
 	}
-	return new(big.Rat).Quo(srcCan.Value.Rat(), dstCan.Value.Rat()), nil
+	return decimal.QuoRat(new(big.Rat), srcCan.Value.Rat(), dstCan.Value.Rat()), nil
 }
 
 // ConvertRat converts an exact value from one unit to another.
 //
-// A nil value is reported first. The unit errors then come in the order of
-// Convert: the syntax of from, the syntax of to, then the expansion of from and
-// of to.
+// A nil value is reported first, then a value above ucumerr.MaxInputBits bits
+// (ucumerr.ErrValueTooLarge, which names the function and is neither a
+// ConversionError nor a ValidationError, as ErrNilValue). The unit errors then
+// come in the order of Convert: the syntax of from, the syntax of to, then the
+// expansion of from and of to, with the bound on each code (MaxValueBits).
 func (s *Service) ConvertRat(value *big.Rat, from, to string) (*big.Rat, error) {
 	if value == nil {
 		return nil, fmt.Errorf("ucum: ConvertRat: %w", ErrNilValue)
+	}
+	if err := checkInput("ConvertRat", value); err != nil {
+		return nil, err
 	}
 
 	srcTerm, dstTerm, _, err := s.parsePair(from, to)
@@ -126,17 +131,22 @@ func (s *Service) convertRatCore(value *big.Rat, p convertParts) (*big.Rat, erro
 	}
 
 	// Step 2: multiplicative conversion, exact throughout.
-	result.Mul(result, p.srcCan.Value.Rat())
-	result.Quo(result, p.dstCan.Value.Rat())
+	decimal.MulRat(result, result, p.srcCan.Value.Rat())
+	decimal.QuoRat(result, result, p.dstCan.Value.Rat())
 
 	// Step 3: map onto the destination scale.
 	return s.fromCanonicalRat(p.dstTerm, p.to, result)
 }
 
-// CanonicalRat returns the exact canonical form of a value.
+// CanonicalRat returns the exact canonical form of a value. A nil value is
+// reported first and then a value above ucumerr.MaxInputBits bits, as in
+// ConvertRat, before any code.
 func (s *Service) CanonicalRat(value *big.Rat, code string) (RatPair, error) {
 	if value == nil {
 		return RatPair{}, fmt.Errorf("ucum: CanonicalRat: %w", ErrNilValue)
+	}
+	if err := checkInput("CanonicalRat", value); err != nil {
+		return RatPair{}, err
 	}
 
 	t, can, err := s.canonicalParts(code)
@@ -148,7 +158,7 @@ func (s *Service) CanonicalRat(value *big.Rat, code string) (RatPair, error) {
 		return RatPair{}, err
 	}
 	return RatPair{
-		Value: mapped.Mul(mapped, can.Value.Rat()),
+		Value: decimal.MulRat(mapped, mapped, can.Value.Rat()),
 		Code:  expr.ComposeCanonicalUnits(can),
 	}, nil
 }

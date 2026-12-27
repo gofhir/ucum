@@ -458,6 +458,30 @@ func TestZeroPrefixMultiplyDivide(t *testing.T) {
 	}
 }
 
+// Un prefijo de valor 0 que se junta con otro átomo igual: el compuesto valía 0
+// y el resultado quedaba en la unidad canónica. Om0 vale 1 (su exponente es 0),
+// así que escribirlo en Om daría 0. Los esperados son lo que da main, medido con
+// un worktree de HEAD y estas mismas llamadas, no lo que da esta rama.
+func TestZeroPrefixZeroExponentKeepsTheCanonicalUnit(t *testing.T) {
+	w := zpLoad(t)
+	for _, c := range []struct {
+		a, b   string
+		divide bool
+		want   ucum.Pair
+	}{
+		{"Om0", "m", false, ucum.Pair{Value: 1, Code: "m"}},
+		{"m", "Om0", false, ucum.Pair{Value: 1, Code: "m"}},
+		{"Om0", "m", true, ucum.Pair{Value: 1, Code: "m-1"}},
+		{"Om0.m", "m", false, ucum.Pair{Value: 1, Code: "m2"}},
+		{"Om0.cm0", "m", false, ucum.Pair{Value: 1, Code: "m"}},
+	} {
+		got := zpProduct(w.svc, c.divide, 1, c.a, 1, c.b)
+		if got.pan != nil || got.err != nil || got.p != c.want {
+			t.Errorf("%s op %s (divide=%v) = (%v, %v, panic %v), want %v", c.a, c.b, c.divide, got.p, got.err, got.pan, c.want)
+		}
+	}
+}
+
 // zpSweepCodes elige un subconjunto por clase: las unidades base,
 // las cuatro primeras de cada clase del XML y las que se agregan.
 func zpSweepCodes(w *zpWorld) (cs, ci []string) {

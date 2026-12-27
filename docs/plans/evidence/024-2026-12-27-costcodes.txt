@@ -1,0 +1,91 @@
+# go run ./tools/costcodes, 2026-12-27, tras las correcciones de la ronda 3. Máquina cargada (otras
+# suites de tests en paralelo): los tiempos son altos. 024-2026-12-10-costcodes.txt es la corrida anterior.
+CanonicalRat(2 bits, '1000)                                        convert median      556µs  range [527µs, 1.563ms]  ok
+CanonicalRat(2 bits, '1000.'1000)                                  convert median    3.608ms  range [2.7ms, 4.969ms]  ok
+CanonicalRat(2 bits, '1000.'1000.'1000)                            reject  median       13µs  range [12µs, 14µs]  ok
+CanonicalRat(2 bits, '1000/'1000.'1000)                            reject  median        7µs  range [6µs, 27µs]  ok
+CanonicalRat(2 bits, Gb1000)                                       convert median    1.232ms  range [498µs, 1.433ms]  ok
+CanonicalRat(2 bits, Ym1000.Ym1000.Ym1000.Ym1000.Ym…(83 bytes))    convert median   20.535ms  range [20.398ms, 30.01ms]  ok
+CanonicalRat(2 bits, Ym1000.Ym1000.Ym1000.Ym1000.Ym…(90 bytes))    reject  median       21µs  range [12µs, 168µs]  ok
+CanonicalRat(2 bits, Ym1000.Ym1000.Ym1000.Ym1000.Ym…(1021 bytes))  reject  median       59µs  range [20µs, 68µs]  ok
+CanonicalRat(2 bits, '40/'-40.'40/'-40.'40/'-40.'40…(899 bytes))   reject  median       67µs  range [57µs, 100µs]  ok
+CanonicalRat(2 bits, '20.'20.'20.'20.'20/'20.'20.'20.'20.'20)      convert median    1.879ms  range [780µs, 2.096ms]  ok
+CanonicalRat(2 bits, [pi]1000.[pi]1000.[pi]1000.[pi…(44 bytes))    reject  median        6µs  range [4µs, 11µs]  ok
+CanonicalRat(2 bits, [pi]200.[pi]200.[pi]200.[pi]200.[pi]200)      convert median   19.482ms  range [9.809ms, 21.542ms]  ok
+CanonicalRat(2 bits, 10*-9999)                                     error   median        8µs  range [7µs, 13µs]  ok (…M code "10*-9999" at position 3: parse "10*-9999": exponent is too large: -9999, the limit is ±1000)
+CanonicalRat(2 bits, 10*1000.10*1000.10*1000.10*100…(79 bytes))    convert median       51µs  range [50µs, 136µs]  ok
+CanonicalRat(2 bits, 10*1000.10*1000.10*1000.10*100…(799 bytes))   convert median     8.33ms  range [8.283ms, 10.359ms]  ok
+Convert(1, W.'1000.rad-1000 -> B[W])                               convert median   39.459ms  range [33.256ms, 45.397ms]  ok
+Convert(1, W.'100.rad-100 -> B[W])                                 convert median     1.06ms  range [1.038ms, 1.21ms]  ok
+Convert(1, '20.'20.'20.'20 -> [pH])                                error   median      436µs  range [431µs, 1.069ms]  ok (cannot convert "'20.'20.'20.'20" to "[pH]": units are not comparable: rad80 vs m-3)
+Convert(1, mol.mol.mol.mol.mol.mol.mol.mo…(49 bytes) -> [pH])      convert median       30µs  range [24µs, 53µs]  ok
+Convert(1, Ym1000.Ym1000.Ym1000.Ym1000.Ym…(83 bytes) -> B[W])      error   median   16.781ms  range [15.105ms, 17.672ms]  ok (…0.Ym1000.Ym1000.Ym1000.Ym1000.Ym1000.Ym1000" to "B[W]": units are not comparable: m12000 vs g.m2.s-3)
+ConversionFactor(YLmb1000, yLmb1000)                               convert median    4.833ms  range [3.379ms, 5.625ms]  ok
+ConversionFactor(y[mu_0]1000, Y[mu_0]-1000)                        error   median    3.466ms  range [3.164ms, 4.013ms]  ok (…"y[mu_0]1000" to "Y[mu_0]-1000": units are not comparable: C-2000.g1000.m1000 vs C2000.g-1000.m-1000)
+ConversionFactor(y[mu_0]-1000, [mu_0]-1000)                        convert median    5.617ms  range [3.977ms, 6.982ms]  ok
+ConversionFactor(Ym1000.Ym1000.Ym1000.Ym1000.Ym…(83 bytes), Ym1000.Ym1000.Ym1000.Ym1000.Ym…(83 bytes)) convert median    29.13ms  range [26.997ms, 30.988ms]  ok
+ConversionFactor(Ym1000.Ym1000.Ym1000.Ym1000.Ym…(83 bytes), Ym1000.Ym1000.Ym1000.Ym1000.Ym…(90 bytes)) reject  median   18.963ms  range [15.12ms, 23.291ms]  ok
+ConversionFactor(Ym1000.Ym1000.Ym1000.Ym1000.Ym…(90 bytes), Ym1000.Ym1000.Ym1000.Ym1000.Ym…(83 bytes)) reject  median        9µs  range [8µs, 15µs]  ok
+ConvertRat(16383 bits, mol.mol/mol.mol/mol.mol/mol.mo…(803 bytes) -> mol) convert median      185µs  range [170µs, 378µs]  ok
+ConvertRat(16383 bits, mol.10*23/10*23.10*23/10*23.10…(843 bytes) -> mol) convert median      110µs  range [104µs, 219µs]  ok
+ConvertRat(16383 bits, mol/mol.mol/mol.mol/mol.mol/mo…(319 bytes) -> mol) convert median      165µs  range [66µs, 180µs]  ok
+ConvertRat(16379 bits, mol/mol.mol/mol.mol/mol.mol/mo…(319 bytes) -> mol) convert median       77µs  range [66µs, 140µs]  ok
+ConvertRat(16383 bits, 10*23/10*23.10*23/10*23.10*23/…(239 bytes) -> 1) convert median       32µs  range [30µs, 65µs]  ok
+ConvertRat(16379 bits, 10*23/10*23.10*23/10*23.10*23/…(239 bytes) -> 1) convert median       70µs  range [33µs, 360µs]  ok
+ConvertRat(16383 bits, mol/mol.mol/mol.mol/mol.mol/mo…(479 bytes) -> mol/mol.mol/mol.mol/mol.mol/mo…(479 bytes)) convert median      172µs  range [163µs, 504µs]  ok
+ConvertRat(16383 bits, [pi]20.[pi]20.[pi]20.[pi]20.[p…(69 bytes) -> 1) convert median    2.186ms  range [1.876ms, 2.967ms]  ok
+ConvertRat(16383 bits, '12.''12.deg12.gon12.'12.''12.…(167 bytes) -> '12.''12.deg12.gon12.'12.''12.…(167 bytes)) convert median   13.676ms  range [12.868ms, 17.276ms]  ok
+ConvertRat(16383 bits, '1000.'1000 -> ''1000.''1000)               convert median   13.407ms  range [13.138ms, 18.377ms]  ok
+ConvertRat(16383 bits, [pi]1000.[pi]1000.[pi]440 -> Ybit1000)      reject  median        5µs  range [5µs, 10µs]  ok
+ConvertRat(16383 bits, '20.'20.'20.'20.'20 -> ''20.''20.''20.''20.''20) convert median    1.401ms  range [793µs, 1.866ms]  ok
+ConvertRat(16383 bits, Ym1000 -> ym-1000)                          error   median      326µs  range [115µs, 610µs]  ok (cannot convert "Ym1000" to "ym-1000": units are not comparable: m1000 vs m-1000)
+CanonicalRat(16383 bits, Ym1000)                                   convert median      351µs  range [318µs, 1.634ms]  ok
+CanonicalRat(16383 bits, y[mu_0]-1000)                             convert median    5.138ms  range [2.63ms, 11.243ms]  ok
+ConvertRat(16379 bits, '1000.'1000 -> ''1000.''1000)               convert median   25.412ms  range [19.905ms, 43.144ms]  ok
+ConvertRat(16379 bits, [pi]1000.[pi]1000.[pi]440 -> Ybit1000)      reject  median        6µs  range [5µs, 12µs]  ok
+ConvertRat(16379 bits, '20.'20.'20.'20.'20 -> ''20.''20.''20.''20.''20) convert median    1.616ms  range [832µs, 1.981ms]  ok
+ConvertRat(16379 bits, Ym1000 -> ym-1000)                          error   median      127µs  range [112µs, 275µs]  ok (cannot convert "Ym1000" to "ym-1000": units are not comparable: m1000 vs m-1000)
+CanonicalRat(16379 bits, Ym1000)                                   convert median      734µs  range [338µs, 1.467ms]  ok
+CanonicalRat(16379 bits, y[mu_0]-1000)                             convert median    2.214ms  range [1.679ms, 5.544ms]  ok
+CanonicalRat(16383 bits, Cel)                                      convert median       12µs  range [9µs, 25µs]  ok
+ConvertRat(16383 bits, Cel -> K)                                   convert median       11µs  range [10µs, 13µs]  ok
+ConvertRat(16383 bits, K -> Cel)                                   convert median       12µs  range [11µs, 40µs]  ok
+CanonicalRat(16383 bits, mCel)                                     convert median       26µs  range [12µs, 26µs]  ok
+ConvertRat(16383 bits, mCel -> K)                                  convert median       15µs  range [15µs, 25µs]  ok
+ConvertRat(16383 bits, K -> mCel)                                  convert median       12µs  range [12µs, 20µs]  ok
+CanonicalRat(16383 bits, [degF])                                   convert median       26µs  range [21µs, 28µs]  ok
+ConvertRat(16383 bits, [degF] -> K)                                convert median       13µs  range [13µs, 112µs]  ok
+ConvertRat(16383 bits, K -> [degF])                                convert median       13µs  range [10µs, 15µs]  ok
+CanonicalRat(16383 bits, [degRe])                                  convert median       13µs  range [12µs, 23µs]  ok
+ConvertRat(16383 bits, [degRe] -> K)                               convert median       15µs  range [11µs, 26µs]  ok
+ConvertRat(16383 bits, K -> [degRe])                               convert median       14µs  range [12µs, 16µs]  ok
+CanonicalRat(16383 bits, [pH])                                     error   median        9µs  range [9µs, 12µs]  ok (ucum: "[pH]": unit conversion is not rational: no exact rational result exists)
+CanonicalRat(16379 bits, Cel)                                      convert median       17µs  range [14µs, 22µs]  ok
+ConvertRat(16379 bits, Cel -> K)                                   convert median       19µs  range [18µs, 125µs]  ok
+ConvertRat(16379 bits, K -> Cel)                                   convert median       17µs  range [16µs, 25µs]  ok
+CanonicalRat(16379 bits, mCel)                                     convert median       17µs  range [13µs, 131µs]  ok
+ConvertRat(16379 bits, mCel -> K)                                  convert median       17µs  range [17µs, 34µs]  ok
+ConvertRat(16379 bits, K -> mCel)                                  convert median       16µs  range [13µs, 30µs]  ok
+CanonicalRat(16379 bits, [degF])                                   convert median       19µs  range [17µs, 99µs]  ok
+ConvertRat(16379 bits, [degF] -> K)                                convert median       36µs  range [20µs, 62µs]  ok
+ConvertRat(16379 bits, K -> [degF])                                convert median       24µs  range [14µs, 37µs]  ok
+CanonicalRat(16379 bits, [degRe])                                  convert median       19µs  range [15µs, 19µs]  ok
+ConvertRat(16379 bits, [degRe] -> K)                               convert median       46µs  range [35µs, 589µs]  ok
+ConvertRat(16379 bits, K -> [degRe])                               convert median       17µs  range [15µs, 28µs]  ok
+CanonicalRat(16379 bits, [pH])                                     error   median       21µs  range [12µs, 22µs]  ok (ucum: "[pH]": unit conversion is not rational: no exact rational result exists)
+Multiply(0 '1000.''1000, 0 deg1000.gon1000)                        convert median  189.614ms  range [161.325ms, 423.988ms]  ok
+Multiply(0 Ym500, 0 ym500)                                         convert median      361µs  range [164µs, 3.12ms]  ok
+Multiply(0 Ym1000.Ym1000.Ym1000.Ym1000.Ym…(55 bytes), 0 Ym1000.Ym1000.Ym1000.Ym1000.Ym…(55 bytes)) error   median   63.292ms  range [22.397ms, 98.274ms]  ok (…Ym1000.Ym1000: value is out of the range of float64; the exact API (NewExact) gives it as a *big.Rat)
+Multiply(0 Ym1000.Ym1000.Ym1000.Ym1000.Ym…(83 bytes), 0 Ym1000.Ym1000.Ym1000.Ym1000.Ym…(83 bytes)) error   median   75.652ms  range [54.846ms, 78.674ms]  ok (…Ym1000.Ym1000: value is out of the range of float64; the exact API (NewExact) gives it as a *big.Rat)
+Divide(0 Ym1000.Ym1000.Ym1000.Ym1000.Ym…(83 bytes), 0 Ym1000.Ym1000.Ym1000.Ym1000.Ym…(83 bytes)) convert median   38.025ms  range [17.192ms, 65.393ms]  ok
+Multiply(0 Ym1000.Ym1000.Ym1000.Ym1000.Ym…(90 bytes), 0 m)         reject  median        8µs  range [7µs, 8µs]  ok
+Multiply(0 '12.''12.deg12.gon12.'12.''12.…(839 bytes), 0 '12.''12.deg12.gon12.'12.''12.…(839 bytes)) convert median  572.892ms  range [490.054ms, 685.497ms]  ok
+Multiply(0 [pi]20.[pi]20.[pi]20.[pi]20.[p…(69 bytes), 0 [pi]20.[pi]20.[pi]20.[pi]20.[p…(69 bytes)) convert median    4.652ms  range [3.904ms, 6.027ms]  ok
+Multiply(0 mol/mol.mol/mol.mol/mol.mol/mo…(319 bytes), 0 mol/mol.mol/mol.mol/mol.mol/mo…(319 bytes)) convert median      522µs  range [408µs, 553µs]  ok
+Divide(0 10*23/10*23.10*23/10*23.10*23/…(359 bytes), 0 10*23/10*23.10*23/10*23.10*23/…(359 bytes)) convert median      265µs  range [187µs, 266µs]  ok
+New with a [pi] of MaxValueBits bits                               convert median  271.051ms  range [239.709ms, 318.679ms]  ok
+New with a [pi] of MaxValueBits+1 bits                             reject  median  204.814ms  range [181.368ms, 304.371ms]  ok
+Multiply(0 m999, 0 qm) with q = 10^-9999                           reject  median    8.811ms  range [5.25ms, 22.421ms]  ok
+Divide(0 m999, 0 /qm) with q = 10^-9999                            reject  median     4.45ms  range [3.642ms, 5.939ms]  ok
+1872 official forms (unit, prefix '', Y or y, exponent +-1000): worst 35.531ms ([srd_us]-1000), 0 over the bound
+worst case that converts: 685.497ms (Multiply(0 '12.''12.deg12.gon12.'12.''12.…(839 bytes), 0 '12.''12.deg12.gon12.'12.''12.…(839 bytes)))

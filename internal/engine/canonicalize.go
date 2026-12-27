@@ -80,7 +80,7 @@ func (s *Service) getCanonical(code string) (*model.Canonical, error) {
 	if err != nil {
 		return nil, err
 	}
-	return s.canonicalizeTerm(t, s.specialContextOf(t), 0)
+	return s.canonicalOf(t)
 }
 
 // canonicalizeTerm recursively converts a term AST into canonical form.
@@ -210,6 +210,17 @@ func (s *Service) canonicalizeSymbol(sym *expr.Symbol, ctx specialContext, depth
 					u.Code)
 			}
 		}
+	}
+
+	// La cota del átomo tiene que caber antes de expandirlo: así la cubre toda
+	// expansión, la del código de quien llama y la de las definiciones y New, y
+	// no solo la del punto de entrada (bound.go).
+	bound, err := s.atomBound(u, nil)
+	if err != nil {
+		return nil, err
+	}
+	if bound > ucumerr.MaxValueBits {
+		return nil, fmt.Errorf("unit %q: %w", u.Code, &tooLargeError{bound: bound, limit: ucumerr.MaxValueBits})
 	}
 
 	// Parse and canonicalize the unit's value expression.

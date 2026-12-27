@@ -28,7 +28,10 @@ func wordsRat(rng *rand.Rand, nw, dw int) *big.Rat {
 // Los tamaños del umbral: justo debajo, en el umbral y justo encima.
 func thresholdSizes() []int { return []int{crossWords - 1, crossWords, crossWords + 1} }
 
-// useCross tiene que decidir por tamaño y por forma. Cada fila da los operandos
+// useCross tiene que decidir por tamaño y por forma: desde crossWords palabras,
+// en cruz salvo con dos enteros (plan 024 §0a.2: un entero por una fracción
+// hace en cruz un solo MCD entre el entero y el den, más chico que el del
+// cálculo completo de big.Rat). Cada fila da los operandos
 // en función del tamaño s (en palabras) y lo que dice useCross en s = crossWords-1,
 // crossWords y crossWords+1: un umbral corrido en uno, o la comparación
 // invertida, cambia una de las tres posiciones.
@@ -46,17 +49,21 @@ func TestUseCrossTable(t *testing.T) {
 		{"1/1000 times large fraction", operand{fixed(1), fixed(1)}, operand{size, size}, [3]bool{false, true, true}},
 		{"large fraction times 1000", operand{size, size}, operand{fixed(1), fixed(0)}, [3]bool{false, true, true}},
 		{"1000 times large fraction", operand{fixed(1), fixed(0)}, operand{size, size}, [3]bool{false, true, true}},
-		{"large integer times 1/1000", operand{size, fixed(0)}, operand{fixed(1), fixed(1)}, [3]bool{false, false, false}},
-		{"1/1000 times large integer", operand{fixed(1), fixed(1)}, operand{size, fixed(0)}, [3]bool{false, false, false}},
+		{"large integer times 1/1000", operand{size, fixed(0)}, operand{fixed(1), fixed(1)}, [3]bool{false, true, true}},
+		{"1/1000 times large integer", operand{fixed(1), fixed(1)}, operand{size, fixed(0)}, [3]bool{false, true, true}},
 		{"large integer times 1000", operand{size, fixed(0)}, operand{fixed(1), fixed(0)}, [3]bool{false, false, false}},
 		{"balanced fractions", operand{size, size}, operand{size, size}, [3]bool{false, true, true}},
 		{"balanced fractions, the first smaller", operand{fixed(3), fixed(3)}, operand{size, size}, [3]bool{false, true, true}},
 		{"size from the numerator only", operand{size, fixed(2)}, operand{fixed(2), size}, [3]bool{false, true, true}},
 		{"size from the denominator only", operand{fixed(2), size}, operand{fixed(2), fixed(2)}, [3]bool{false, true, true}},
 		{"size from the second denominator only", operand{fixed(2), fixed(2)}, operand{fixed(2), size}, [3]bool{false, true, true}},
+		{"large integer times a small fraction of 2 words", operand{size, fixed(0)}, operand{fixed(2), fixed(2)}, [3]bool{false, true, true}},
+		{"small fraction of 2 words times a large integer", operand{fixed(2), fixed(2)}, operand{size, fixed(0)}, [3]bool{false, true, true}},
+		{"large integer times a small integer", operand{size, fixed(0)}, operand{fixed(2), fixed(0)}, [3]bool{false, false, false}},
+		{"small fraction times a large fraction in the denominator only", operand{fixed(1), fixed(1)}, operand{fixed(1), size}, [3]bool{false, true, true}},
 		{"balanced integers", operand{size, fixed(0)}, operand{size, fixed(0)}, [3]bool{false, false, false}},
-		{"balanced fraction and integer", operand{size, size}, operand{size, fixed(0)}, [3]bool{false, false, false}},
-		{"balanced integer and fraction", operand{size, fixed(0)}, operand{size, size}, [3]bool{false, false, false}},
+		{"balanced fraction and integer", operand{size, size}, operand{size, fixed(0)}, [3]bool{false, true, true}},
+		{"balanced integer and fraction", operand{size, fixed(0)}, operand{size, size}, [3]bool{false, true, true}},
 		{"small operands", operand{fixed(1), fixed(1)}, operand{fixed(2), fixed(2)}, [3]bool{false, false, false}},
 	}
 	for _, tc := range cases {

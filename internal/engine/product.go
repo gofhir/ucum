@@ -1,13 +1,16 @@
 package engine
 
 import (
+	"errors"
 	"math"
 	"math/big"
 	"strconv"
 	"strings"
 
+	"github.com/gofhir/ucum/v4/internal/decimal"
 	"github.com/gofhir/ucum/v4/internal/expr"
 	"github.com/gofhir/ucum/v4/internal/model"
+	"github.com/gofhir/ucum/v4/internal/ucumerr"
 )
 
 // The result unit of Multiply and Divide.
@@ -35,22 +38,65 @@ type productFactor struct {
 type productUnit struct {
 	factors []productFactor
 	numeric *big.Rat
+	// merges lleva lo que cambia el valor al juntar un átomo que aparece con dos
+	// prefijos: el exponente neto de cada prefijo (ver noteMerge). zeroPrefix
+	// marca que uno de ellos vale 0, o que la suma de un exponente desbordó: no
+	// hay razón, y el valor del código no es el de los operandos por ella (un
+	// operando Om0 vale 1, aunque Om valga 0).
+	merges     map[*model.Prefix]int
+	zeroPrefix bool
+	// mixedUnits marca que se juntaron dos unidades distintas con el mismo Code:
+	// la razón de los prefijos no dice su diferencia de valor, así que el código
+	// compuesto no se da por la composición misma (ver sameAs).
+	mixedUnits bool
 }
 
 // productCode composes the result unit of t1 op t2 from the operands' own
 // atoms. It reports false for an operand it cannot write that way — a special
 // unit, whose meaning depends on whether it stands alone, or an arbitrary unit —
 // and the caller then keeps the canonical unit.
-func productCode(t1, t2 *expr.Term, div bool) (string, bool) {
+func productCode(t1, t2 *expr.Term, div bool) (*productUnit, string, bool) {
 	p := &productUnit{numeric: big.NewRat(1, 1)}
 	sign := 1
 	if div {
 		sign = -1
 	}
 	if !p.addTerm(t1, 1) || !p.addTerm(t2, sign) {
-		return "", false
+		return nil, "", false
 	}
-	return p.compose(), true
+	code := p.compose()
+	return p, code, true
+}
+
+// sameAs dice si el código compuesto, leído de vuelta como t, es exactamente
+// esta composición: los mismos átomos con los mismos prefijos y exponentes, en el
+// mismo orden, y el mismo factor numérico. Con eso el valor del código es el de
+// los operandos por la razón de los prefijos, sin canonicalizarlo. Un código que
+// se lee distinto no lo es: un prefijo y un átomo que juntos son otro átomo, o
+// dos prefijos o dos unidades de un XML propio con el mismo Code, de los que el
+// código solo puede nombrar uno. Por eso se comparan las unidades y los prefijos
+// del modelo, no sus grafías.
+func (p *productUnit) sameAs(t *expr.Term) bool {
+	q := &productUnit{numeric: big.NewRat(1, 1)}
+	if p.mixedUnits || !q.addTerm(t, 1) || q.numeric.Cmp(p.numeric) != 0 {
+		return false
+	}
+	var want []productFactor
+	for _, f := range p.factors {
+		if f.exponent != 0 {
+			want = append(want, f)
+		}
+	}
+	if len(want) != len(q.factors) {
+		return false
+	}
+	for i, f := range want {
+		g := q.factors[i]
+		if f.unit != g.unit || f.exponent != g.exponent || f.prefix != g.prefix {
+			return false
+		}
+	}
+	return true
 }
 
 // addTerm flattens a term into the product, with its exponents multiplied by
@@ -83,9 +129,9 @@ func (p *productUnit) addComponent(c expr.Component, sign int) bool {
 		}
 		f := new(big.Rat).SetInt64(int64(v.Value))
 		if sign < 0 {
-			p.numeric.Quo(p.numeric, f)
+			decimal.QuoRat(p.numeric, p.numeric, f)
 		} else {
-			p.numeric.Mul(p.numeric, f)
+			decimal.MulRat(p.numeric, p.numeric, f)
 		}
 		return true
 	case *expr.Symbol:
@@ -109,6 +155,8 @@ func (p *productUnit) addSymbol(sym *expr.Symbol, exponent int) {
 		if f.unit.Code != sym.Unit.Code {
 			continue
 		}
+		p.mixedUnits = p.mixedUnits || f.unit != sym.Unit
+		p.noteMerge(f, sym.Prefix, exponent)
 		f.exponent += exponent
 		if prefixRat(sym.Prefix).Cmp(prefixRat(f.prefix)) < 0 {
 			f.prefix = sym.Prefix
@@ -116,6 +164,65 @@ func (p *productUnit) addSymbol(sym *expr.Symbol, exponent int) {
 		return
 	}
 	p.factors = append(p.factors, productFactor{unit: sym.Unit, prefix: sym.Prefix, exponent: exponent})
+}
+
+// noteMerge anota el cambio de valor de juntar el átomo de f, con el prefijo y el
+// exponente que lleva hasta ahora, y el mismo átomo con el prefijo pfx y el
+// exponente exponent. Con p' el menor de los dos, p'^(E+e) = p^E·q^e·(p'/p)^E·
+// (p'/q)^e, y uno de los dos términos es 1: queda (menor/mayor) elevado al
+// exponente del mayor. Como (menor/mayor)^E = menor^E·mayor^-E, no se guarda la
+// razón sino el exponente neto de cada prefijo: las fusiones que se cancelan
+// entre sí no construyen potencias enormes. Sin prefijo vale 1 y no se anota.
+func (p *productUnit) noteMerge(f *productFactor, pfx *model.Prefix, exponent int) {
+	// Un prefijo que vale 0 no tiene razón: no se anota, y productResult deja la
+	// unidad canónica, como cuando el código compuesto valía 0.
+	if (f.prefix != nil && f.prefix.Value.IsZero()) || (pfx != nil && pfx.Value.IsZero()) {
+		p.zeroPrefix = true
+		return
+	}
+	switch c := prefixRat(pfx).Cmp(prefixRat(f.prefix)); {
+	case c < 0:
+		p.addPrefixExponent(pfx, f.exponent)
+		p.addPrefixExponent(f.prefix, -f.exponent)
+	case c > 0:
+		p.addPrefixExponent(f.prefix, exponent)
+		p.addPrefixExponent(pfx, -exponent)
+	}
+}
+
+// addPrefixExponent suma n al exponente neto de pfx. Un desborde deja la unidad
+// canónica, que informa su propio error.
+func (p *productUnit) addPrefixExponent(pfx *model.Prefix, n int) {
+	if pfx == nil || n == 0 {
+		return
+	}
+	if n == math.MinInt {
+		p.zeroPrefix = true
+		return
+	}
+	if p.merges == nil {
+		p.merges = make(map[*model.Prefix]int)
+	}
+	sum, err := addExponent(p.merges[pfx], n)
+	if err != nil {
+		p.zeroPrefix = true
+		return
+	}
+	p.merges[pfx] = sum
+}
+
+// ratio es el valor del código compuesto dividido por la multiplicación de los valores
+// de los operandos: el de los prefijos que juntar los átomos cambió. Los átomos,
+// los números y los prefijos que no se juntaron valen lo mismo en
+// ambos lados y se cancelan.
+func (p *productUnit) ratio() *big.Rat {
+	r := decimal.FromInt(1)
+	for pfx, e := range p.merges {
+		if e != 0 {
+			r = r.Mul(pfx.Value.Pow(e))
+		}
+	}
+	return r.Rat()
 }
 
 // prefixRat returns the value of a prefix, or 1 for none.
@@ -163,37 +270,80 @@ func (p *productUnit) compose() string {
 // float64 carries fewer than 53 significant bits.
 const smallestNormal = 0x1p-1022
 
-// productResult rewrites the canonical result of a product in the operands' own
-// units. The exact result, before rounding, is in the canonical unit want.
+// productResult reescribe el resultado de una operación en las unidades de los
+// operandos. El valor raw es v1 op v2 con cada valor ya en su escala canónica, antes del
+// factor de las unidades canónicas; can1 y can2 son las formas canónicas de los
+// operandos.
 //
-// The composed code is parsed back and canonicalized, and used only if it has
-// the canonical unit want: that is what makes it the same quantity, and it also
-// catches a code the parser refuses, such as an exponent past MaxExponent. The
-// value is then exact divided by the code's canonical factor, which is v1 op v2
-// times the ratio of the prefixes that merged.
+// El código compuesto se lee de vuelta. Si se lee como la operación misma
+// (sameAs), su valor es raw dividido por la razón de los prefijos que se
+// juntaron, que es lo que da canonicalizar el código y dividir el resultado
+// exacto por su factor: los átomos, los números enteros y los prefijos que no se
+// juntaron son los mismos en los operandos y en el código, y se cancelan. Así no
+// se canonicaliza nada, y con eso no se calcula el MCD de los valores canónicos
+// de los dos operandos, que es lo que cuesta multiplicar dos códigos grandes.
 //
-// The code is written in case-sensitive atoms, as canonical forms are, and so
-// it is parsed back in that vocabulary whatever this service resolves.
-func (s *Service) productResult(t1, t2 *expr.Term, div bool, exact *big.Rat, want string) (Pair, bool) {
-	code, ok := productCode(t1, t2, div)
-	if !ok {
-		return Pair{}, false
+// Si se lee distinto (un XML propio con grafías que chocan), se hace esa cuenta
+// (factorResult): el código compuesto se canonicaliza y, si tiene la unidad
+// canónica want del resultado, el valor es el exacto dividido por su factor. El
+// código dice entonces otra cosa que la operación escrita, pero el valor es el
+// correcto en él, y puede caber en float64 donde el de la unidad canónica no.
+//
+// Cuando el código se lee como la operación, la comprobación de la unidad
+// canónica la implica sameAs: tiene los mismos átomos, con los mismos exponentes
+// totales, que los dos operandos juntos, y la unidad canónica de un átomo no
+// depende de su prefijo. Un valor cero en un operando, o un prefijo de valor cero
+// que se junta, no tiene razón, y va al camino canónico.
+//
+// El código se escribe con átomos que distinguen mayúsculas, como las formas
+// canónicas, y se lee de vuelta en ese vocabulario sea cual sea el del servicio.
+//
+// El código compuesto no está acotado por construcción: donde un átomo aparece
+// con dos prefijos se queda con el menor y suma los exponentes, así que dos
+// operandos bajo la cota pueden componer un código muy sobre ella. Su cota se
+// revisa contra el doble de MaxValueBits, que deja pasar lo que acotarlo en
+// MaxValueBits cambiaría, y sobre eso el error es ErrValueTooLarge: es el único
+// error de aquí, pues los demás solo dejan la unidad canónica.
+func (s *Service) productResult(t1, t2 *expr.Term, div bool, raw *big.Rat, can1, can2 *model.Canonical, want string) (Pair, bool, error) {
+	pu, code, ok := productCode(t1, t2, div)
+	if !ok || pu.zeroPrefix || can1.Value.IsZero() || can2.Value.IsZero() {
+		return Pair{}, false, nil
 	}
 	t, err := s.defParser.Parse(code)
 	if err != nil {
-		return Pair{}, false
+		return Pair{}, false, nil //nolint:nilerr // un código que no se analiza deja la unidad canónica.
 	}
+	if err := s.checkBound(t, 2*ucumerr.MaxValueBits); err != nil {
+		if errors.Is(err, ucumerr.ErrValueTooLarge) {
+			return Pair{}, false, err
+		}
+		return Pair{}, false, nil //nolint:nilerr // otro error de la cota deja la unidad canónica.
+	}
+	var exact *big.Rat
+	if pu.sameAs(t) {
+		exact = decimal.QuoRat(new(big.Rat), raw, pu.ratio())
+	} else if exact = s.factorResult(t, raw, can1, can2, div, want); exact == nil {
+		return Pair{}, false, nil
+	}
+	// Pasar a un prefijo menor puede llevar el valor más allá de lo que cabe en
+	// float64 (un atolitro a la centésima potencia), donde el canónico aún cabe.
+	// Un resultado que desbordó, o cayó bajo el rango normal donde float64 pierde
+	// precisión, se deja al camino canónico.
+	out, _ := exact.Float64()
+	if math.IsInf(out, 0) || (raw.Sign() != 0 && math.Abs(out) < smallestNormal) {
+		return Pair{}, false, nil
+	}
+	return Pair{Value: out, Code: code}, true, nil
+}
+
+// factorResult es el valor de raw, v1 op v2 en las escalas canónicas, escrito en
+// el código t: el exacto canónico dividido por el factor de t. Devuelve nil si t
+// no se canonicaliza a la unidad want o si vale 0.
+func (s *Service) factorResult(t *expr.Term, raw *big.Rat, can1, can2 *model.Canonical, div bool, want string) *big.Rat {
 	can, err := s.canonicalizeTerm(t, s.specialContextOf(t), 0)
 	if err != nil || can.Value.IsZero() || expr.ComposeCanonicalUnits(can) != want {
-		return Pair{}, false
+		return nil
 	}
-	// Moving to a smaller prefix can take a value past what float64 holds — an
-	// atto-liter to the hundredth power — where the canonical one may still fit.
-	// A product that overflowed, or fell below the normal range where float64
-	// loses precision, is left to the canonical path.
-	out, _ := new(big.Rat).Quo(exact, can.Value.Rat()).Float64()
-	if math.IsInf(out, 0) || (exact.Sign() != 0 && math.Abs(out) < smallestNormal) {
-		return Pair{}, false
-	}
-	return Pair{Value: out, Code: code}, true
+	exact := decimal.MulRat(new(big.Rat), raw, canonicalFactor(can1, can2, div))
+	return decimal.QuoRat(exact, exact, can.Value.Rat())
 }

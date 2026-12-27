@@ -1,0 +1,285 @@
+# 024, revisión previa (2026-12-07). Go go1.27.2, arm64, main en v4.5.4.
+# Sondas: probe024_test.go y probe024b_test.go en una copia de main (scratchpad p024); bounds y tiempos con 2^20 bits.
+
+## Cota estática contra tamaño real, unidades oficiales con prefijo '', Y, y y exponente ±1000
+rows 926 maxActual 519873
+y[mu_0]-1000           bound   567000 actual   517873 1ms
+y[mu_0]1000            bound   567000 actual   517873 1ms
+Y[mu_0]-1000           bound   567000 actual   358420 0s
+Y[mu_0]1000            bound   567000 actual   358420 0s
+YGb1000                bound   532000 actual   507907 1ms
+YGb-1000               bound   532000 actual   507907 1ms
+yGb1000                bound   532000 actual   348455 1ms
+yGb-1000               bound   532000 actual   348455 0s
+yLmb-1000              bound   527000 actual   360420 0s
+YLmb1000               bound   527000 actual   519873 1ms
+YLmb-1000              bound   527000 actual   519873 1ms
+yLmb1000               bound   527000 actual   360420 0s
+YOe-1000               bound   522000 actual   514551 1ms
+yOe1000                bound   522000 actual   355098 0s
+yOe-1000               bound   522000 actual   355098 0s
+YOe1000                bound   522000 actual   514551 1ms
+[cml_i]-1000           bound   498000 actual   487344 1ms
+[cml_i]1000            bound   498000 actual   487344 1ms
+[mu_0]1000             bound   486000 actual   438147 0s
+[mu_0]-1000            bound   486000 actual   438147 0s
+''-1000                bound   459000 actual   442995 0s
+''1000                 bound   459000 actual   442995 0s
+Gb-1000                bound   451000 actual   428181 0s
+Gb1000                 bound   451000 actual   428181 0s
+'1000                  bound   450000 actual   437088 1ms
+worst ratio (actual>10k) 7.91 {code:Y[k]1000 bound:214000 actual:27041 d:8959}
+by actual YLmb-1000              bound   527000 actual   519873
+by actual YLmb1000               bound   527000 actual   519873
+by actual y[mu_0]1000            bound   567000 actual   517873
+by actual y[mu_0]-1000           bound   567000 actual   517873
+by actual YOe-1000               bound   522000 actual   514551
+by actual YOe1000                bound   522000 actual   514551
+by actual YGb1000                bound   532000 actual   507907
+by actual YGb-1000               bound   532000 actual   507907
+
+## Tiempos bajo la cota (main, big.Rat en ConvertRat)
+''1000.''1000 -> deg1000.deg1000         factor     10ms convertRat(1M-bit value)    990ms <nil> <nil>
+'1000.''1000 -> y[mu_0]1000.YLmb-1000    factor    101ms convertRat(1M-bit value)     96ms cannot convert "'1000.''1000" to "y[mu_0]1000.YLmb-1000": units are not comparable: rad2000 vs C-2000.cd-1000.g1000.m3000 cannot convert "'1000.''1000" to "y[mu_0]1000.YLmb-1000": units are not comparable: rad2000 vs C-2000.cd-1000.g1000.m3000
+'1000.'1000 -> ''1000.''1000             factor     10ms convertRat(1M-bit value)    991ms <nil> <nil>
+'1000.'1000 -> Gb1000.Oe1000             factor     48ms convertRat(1M-bit value)     58ms cannot convert "'1000.'1000" to "Gb1000.Oe1000": units are not comparable: rad2000 vs C2000.m-1000.s-2000 cannot convert "'1000.'1000" to "Gb1000.Oe1000": units are not comparable: rad2000 vs C2000.m-1000.s-2000
+'1000.'1000 -> rad1000.rad1000           factor     91ms convertRat(1M-bit value)    848ms <nil> <nil>
+'1000x2                    len   11 bound   900000 size   874175 canon      4ms rat     86ms err <nil> <nil>
+10*k chain                 len 1021 bound    84152 size    55910 canon       0s rat       0s err <nil> <nil>
+alt '1                     len 1024 bound   153452 size      438 canon      1ms rat      1ms err <nil> <nil>
+alt '100                   len  116 bound  1035002 size    43709 canon       0s rat      1ms err <nil> <nil>
+alt '20                    len  465 bound  1044002 size        2 canon       0s rat       0s err <nil> <nil>
+alt '300                   len   36 bound   945002 size   131127 canon      1ms rat      3ms err <nil> <nil>
+alt '5                     len 1024 bound   767252 size     2187 canon      2ms rat      2ms err <nil> <nil>
+alt '500                   len   21 bound   900002 size        2 canon      1ms rat      1ms err <nil> <nil>
+alt mix 1                  len 1024 bound    99777 size    32579 canon      3ms rat      3ms err <nil> <nil>
+alt mix 100                len  148 bound  1004502 size   347033 canon     19ms rat     34ms err <nil> <nil>
+alt mix 20                 len  651 bound  1047542 size   338803 canon     30ms rat     42ms err <nil> <nil>
+alt mix 300                len   46 bound   954902 size   389899 canon     23ms rat     41ms err <nil> <nil>
+alt mix 5                  len 1024 bound   498877 size   162891 canon     11ms rat     19ms err <nil> <nil>
+alt mix 500                len   28 bound   923002 size   431796 canon     30ms rat     51ms err <nil> <nil>
+Gb1000./''1000 -> YGb1000./y''1000       factor       0s convertRat(1M-bit value)       0s cannot convert "Gb1000./''1000" to "YGb1000./y''1000": parse "Gb1000./''1000": unexpected token "/" (solidus) cannot convert "Gb1000./''1000" to "YGb1000./y''1000": parse "Gb1000./''1000": unexpected token "/" (solidus)
+inv chain 1                len 1023 bound   131402 size   127630 canon      7ms rat      9ms err <nil> <nil>
+inv chain 100              len  127 bound  1035002 size  1005301 canon     43ms rat    155ms err <nil> <nil>
+inv chain 20               len  523 bound  1044002 size  1014043 canon    101ms rat    209ms err <nil> <nil>
+inv chain 300              len   39 bound   945002 size   917884 canon     39ms rat    135ms err <nil> <nil>
+inv chain 5                len 1023 bound   657002 size   638149 canon     79ms rat     90ms err <nil> <nil>
+inv chain 500              len   23 bound   900002 size   874175 canon     41ms rat    135ms err <nil> <nil>
+prod mix 1                 len 1024 bound    98396 size    14031 canon      2ms rat      2ms err <nil> <nil>
+prod mix 100               len  153 bound  1042302 size   136987 canon     11ms rat     13ms err <nil> <nil>
+prod mix 20                len  659 bound  1043422 size   153773 canon     13ms rat     16ms err <nil> <nil>
+prod mix 300               len   48 bound   952202 size   135780 canon      6ms rat      8ms err <nil> <nil>
+prod mix 5                 len 1024 bound   491972 size    70153 canon      6ms rat      7ms err <nil> <nil>
+prod mix 500               len   28 bound   923002 size   445024 canon     14ms rat     37ms err <nil> <nil>
+Y[mu_0]1000 -> y[mu_0]1000               factor      6ms convertRat(1M-bit value)    546ms <nil> <nil>
+Y[mu_0]1000.Y[mu_0]-1000   len   24 bound  1134000 size   159454 canon      2ms rat      3ms err <nil> <nil>
+YLmb1000 -> yLmb1000                     factor      6ms convertRat(1M-bit value)    586ms <nil> <nil>
+Ym chain                   len   85 bound   972002 size   956717 canon      8ms rat      8ms err <nil> <nil>
+
+## ConvertRat con la cancelación cruzada de decimal en sus dos operaciones (prototipo)
+YLmb1000 -> yLmb1000                     factor      6ms convertRat(1M-bit value)     75ms <nil> <nil>
+Y[mu_0]1000 -> y[mu_0]1000               factor      6ms convertRat(1M-bit value)     37ms <nil> <nil>
+'1000.'1000 -> Gb1000.Oe1000             factor     48ms convertRat(1M-bit value)     48ms cannot convert "'1000.'1000" to "Gb1000.Oe1000": units are not comparable: rad2000 vs C2000.m-1000.s-2000 cannot convert "'1000.'1000" to "Gb1000.Oe1000": units are not comparable: rad2000 vs C2000.m-1000.s-2000
+'1000.''1000 -> y[mu_0]1000.YLmb-1000    factor     94ms convertRat(1M-bit value)     93ms cannot convert "'1000.''1000" to "y[mu_0]1000.YLmb-1000": units are not comparable: rad2000 vs C-2000.cd-1000.g1000.m3000 cannot convert "'1000.''1000" to "y[mu_0]1000.YLmb-1000": units are not comparable: rad2000 vs C-2000.cd-1000.g1000.m3000
+'1000.'1000 -> rad1000.rad1000           factor     86ms convertRat(1M-bit value)    180ms <nil> <nil>
+'1000.'1000 -> ''1000.''1000             factor     10ms convertRat(1M-bit value)    183ms <nil> <nil>
+''1000.''1000 -> deg1000.deg1000         factor     11ms convertRat(1M-bit value)    188ms <nil> <nil>
+Gb1000./''1000 -> YGb1000./y''1000       factor       0s convertRat(1M-bit value)       0s cannot convert "Gb1000./''1000" to "YGb1000./y''1000": parse "Gb1000./''1000": unexpected token "/" (solidus) cannot convert "Gb1000./''1000" to "YGb1000./y''1000": parse "Gb1000./''1000": unexpected token "/" (solidus)
+
+## Ronda 1 (2026-12-07): la cota con átomos base, arbitrarios y prefijos de 2 bits, y exponente 0 contado como 1 (la fórmula del plan)
+rows 926 maxActual 519873
+y[mu_0]-1000           bound   619000 actual   517873 1ms
+Y[mu_0]-1000           bound   619000 actual   358420 0s
+Y[mu_0]1000            bound   619000 actual   358420 0s
+y[mu_0]1000            bound   619000 actual   517873 1ms
+yGb1000                bound   552000 actual   348455 0s
+YGb1000                bound   552000 actual   507907 1ms
+YGb-1000               bound   552000 actual   507907 1ms
+yGb-1000               bound   552000 actual   348455 0s
+[mu_0]-1000            bound   540000 actual   438147 1ms
+[mu_0]1000             bound   540000 actual   438147 1ms
+YOe1000                bound   538000 actual   514551 1ms
+yOe-1000               bound   538000 actual   355098 0s
+yOe1000                bound   538000 actual   355098 0s
+YOe-1000               bound   538000 actual   514551 1ms
+YLmb-1000              bound   537000 actual   519873 1ms
+yLmb-1000              bound   537000 actual   360420 0s
+YLmb1000               bound   537000 actual   519873 1ms
+yLmb1000               bound   537000 actual   360420 0s
+[cml_i]-1000           bound   514000 actual   487344 1ms
+[cml_i]1000            bound   514000 actual   487344 1ms
+Gb1000                 bound   473000 actual   428181 0s
+Gb-1000                bound   473000 actual   428181 0s
+''-1000                bound   471000 actual   442995 1ms
+''1000                 bound   471000 actual   442995 1ms
+'-1000                 bound   460000 actual   437088 1ms
+worst ratio (actual>10k) 8.88 {code:Y[k]-1000 bound:240000 actual:27041 d:8292}
+by actual YLmb1000               bound   537000 actual   519873
+by actual YLmb-1000              bound   537000 actual   519873
+by actual y[mu_0]-1000           bound   619000 actual   517873
+by actual y[mu_0]1000            bound   619000 actual   517873
+by actual YOe-1000               bound   538000 actual   514551
+by actual YOe1000                bound   538000 actual   514551
+by actual YGb1000                bound   552000 actual   507907
+by actual YGb-1000               bound   552000 actual   507907
+
+## Ronda 2 (2026-12-07): ConvertRat con el valor del llamador dentro de la cota de su lado (probe024c_test.go, copia p024 con la cancelación cruzada en convertRatCore; destino 1.Ybit1000 x12)
+src bound 524602 dst bound 996002 value bits 523974 -> 629ms out 2001457 err <nil>
+src bound 524602 dst bound 996002 value bits 523974 -> 502ms out 2001457 err <nil>
+src bound 215002 dst bound 996002 value bits 833574 -> 650ms out 2003718 err <nil>
+src bound 215002 dst bound 996002 value bits 833574 -> 691ms out 2003718 err <nil>
+src bound 1049202 dst bound 996002 value bits 64 -> 40ms out 1 err <nil>
+src bound 1049202 dst bound 996002 value bits 64 -> 52ms out 1 err <nil>
+
+## Ronda 2 (2026-12-07): código cerca del tope hacia [pH] (probe024d_test.go)
+len 848 bound 1032230
+Convert -> [pH] 1.007s -1190.159694465925 <nil>
+canonical only 514ms <nil>
+
+## Ronda 3 (2026-12-07): ConvertRat(v, "1", destino cerca del tope), peor de 3 corridas (probe024e_test.go, copia p024 con la cancelación cruzada en convertRatCore y el despacho de 019 sin cambiar)
+value bits   16384 frac false dst 1.Ybit1000.Ybit1000. worst of 3 16ms
+value bits   16384 frac false dst 1.[pi]1000.[pi]1000. worst of 3 263ms
+value bits   16384 frac true dst 1.Ybit1000.Ybit1000. worst of 3 15ms
+value bits   16384 frac true dst 1.[pi]1000.[pi]1000. worst of 3 25ms
+value bits   65536 frac false dst 1.Ybit1000.Ybit1000. worst of 3 20ms
+value bits   65536 frac false dst 1.[pi]1000.[pi]1000. worst of 3 245ms
+value bits   65536 frac true dst 1.Ybit1000.Ybit1000. worst of 3 38ms
+value bits   65536 frac true dst 1.[pi]1000.[pi]1000. worst of 3 45ms
+value bits  262144 frac false dst 1.Ybit1000.Ybit1000. worst of 3 108ms
+value bits  262144 frac false dst 1.[pi]1000.[pi]1000. worst of 3 379ms
+value bits  262144 frac true dst 1.Ybit1000.Ybit1000. worst of 3 13ms
+value bits  262144 frac true dst 1.[pi]1000.[pi]1000. worst of 3 34ms
+value bits 1048576 frac false dst 1.Ybit1000.Ybit1000. worst of 3 689ms
+value bits 1048576 frac false dst 1.[pi]1000.[pi]1000. worst of 3 235ms
+value bits 1048576 frac true dst 1.Ybit1000.Ybit1000. worst of 3 17ms
+value bits 1048576 frac true dst 1.[pi]1000.[pi]1000. worst of 3 33ms
+
+## Plan achicado (2026-12-07): despacho por razón de tamaños (crossRatio = 16, prototipo en useCross de la copia p024) y valores del llamador de 2^12 a 2^16 bits; cadenas mol en Multiply; [pH]; la carga de trabajo de la sonda b
+''1000.''1000 -> deg1000.deg1000         factor     20ms convertRat(1M-bit value)    236ms <nil> <nil>
+'1000.''1000 -> y[mu_0]1000.YLmb-1000    factor    124ms convertRat(1M-bit value)    109ms cannot convert "'1000.''1000" to "y[mu_0]1000.YLmb-1000": units are not comparable: rad2000 vs C-2000.cd-1000
+'1000.'1000 -> ''1000.''1000             factor     25ms convertRat(1M-bit value)    259ms <nil> <nil>
+'1000.'1000 -> Gb1000.Oe1000             factor    143ms convertRat(1M-bit value)     68ms cannot convert "'1000.'1000" to "Gb1000.Oe1000": units are not comparable: rad2000 vs C2000.m-1000.s-2000 can
+'1000.'1000 -> rad1000.rad1000           factor    160ms convertRat(1M-bit value)    332ms <nil> <nil>
+'1000x2                    len   11 bound   920000 size   874175 canon      2ms rat    149ms err <nil> <nil>
+10*k chain                 len 1021 bound   117812 size    55910 canon       0s rat       0s err <nil> <nil>
+alt '1                     len 1024 bound   156862 size      438 canon      3ms rat      1ms err <nil> <nil>
+alt '100                   len  111 bound  1012002 size        2 canon       0s rat       0s err <nil> <nil>
+alt '20                    len  453 bound  1039602 size     8743 canon       0s rat       0s err <nil> <nil>
+alt '300                   len   36 bound   966002 size   131127 canon      1ms rat      3ms err <nil> <nil>
+alt '5                     len 1024 bound   784302 size     2187 canon      2ms rat      2ms err <nil> <nil>
+alt '500                   len   21 bound   920002 size        2 canon      1ms rat      1ms err <nil> <nil>
+alt mix 1                  len 1024 bound   104471 size    32579 canon      3ms rat      4ms err <nil> <nil>
+alt mix 100                len  142 bound  1005602 size   390382 canon     21ms rat     42ms err <nil> <nil>
+alt mix 20                 len  617 bound  1039162 size   321424 canon     29ms rat     46ms err <nil> <nil>
+alt mix 300                len   46 bound   996302 size   389899 canon     56ms rat     51ms err <nil> <nil>
+alt mix 5                  len 1024 bound   522347 size   162891 canon     14ms rat     21ms err <nil> <nil>
+alt mix 500                len   28 bound   972002 size   431796 canon     39ms rat     71ms err <nil> <nil>
+canonical only 185ms <nil>
+Convert -> [pH] 445ms -1190.159694465925 <nil>
+Convert -> mol/L 130ms 0 <nil>
+Gb1000./''1000 -> YGb1000./y''1000       factor       0s convertRat(1M-bit value)       0s cannot convert "Gb1000./''1000" to "YGb1000./y''1000": parse "Gb1000./''1000": unexpected token "/" (solidus)
+inv chain 1                len 1023 bound   134322 size   127630 canon      8ms rat     11ms err <nil> <nil>
+inv chain 100              len  122 bound  1012002 size   961592 canon     53ms rat    216ms err <nil> <nil>
+inv chain 20               len  509 bound  1039602 size   987818 canon    107ms rat    289ms err <nil> <nil>
+inv chain 300              len   39 bound   966002 size   917884 canon     62ms rat    172ms err <nil> <nil>
+inv chain 5                len 1023 bound   671602 size   638149 canon     53ms rat    111ms err <nil> <nil>
+inv chain 500              len   23 bound   920002 size   874175 canon     49ms rat    153ms err <nil> <nil>
+len 848 bound 1032230
+Multiply len 191 431ms <nil>
+Multiply len 191 515ms <nil>
+Multiply len 984 654ms <nil>
+Multiply len 984 685ms <nil>
+prod mix 1                 len 1024 bound   102612 size    14031 canon      3ms rat      3ms err <nil> <nil>
+prod mix 100               len  147 bound  1039002 size   179488 canon     12ms rat     16ms err <nil> <nil>
+prod mix 20                len  629 bound  1041062 size   144948 canon     14ms rat     17ms err <nil> <nil>
+prod mix 300               len   48 bound   993002 size   135780 canon      8ms rat     10ms err <nil> <nil>
+prod mix 5                 len 1024 bound   513052 size    70153 canon     12ms rat      8ms err <nil> <nil>
+prod mix 500               len   28 bound   972002 size   445024 canon     15ms rat     40ms err <nil> <nil>
+value bits    4096 frac false dst 1.[pi]1000.[pi]1000. worst of 3 24ms
+value bits    4096 frac false dst 1.Ybit1000.Ybit1000. worst of 3 21ms
+value bits    4096 frac true dst 1.[pi]1000.[pi]1000. worst of 3 29ms
+value bits    4096 frac true dst 1.Ybit1000.Ybit1000. worst of 3 12ms
+value bits   16384 frac false dst 1.[pi]1000.[pi]1000. worst of 3 59ms
+value bits   16384 frac false dst 1.Ybit1000.Ybit1000. worst of 3 35ms
+value bits   16384 frac true dst 1.[pi]1000.[pi]1000. worst of 3 27ms
+value bits   16384 frac true dst 1.Ybit1000.Ybit1000. worst of 3 45ms
+value bits   65536 frac false dst 1.[pi]1000.[pi]1000. worst of 3 441ms
+value bits   65536 frac false dst 1.Ybit1000.Ybit1000. worst of 3 24ms
+value bits   65536 frac true dst 1.[pi]1000.[pi]1000. worst of 3 39ms
+value bits   65536 frac true dst 1.Ybit1000.Ybit1000. worst of 3 25ms
+Y[mu_0]1000 -> y[mu_0]1000               factor     10ms convertRat(1M-bit value)     42ms <nil> <nil>
+Y[mu_0]1000.Y[mu_0]-1000   len   24 bound  1238000 size   159454 canon      3ms rat      3ms err <nil> <nil>
+YLmb1000 -> yLmb1000                     factor      7ms convertRat(1M-bit value)     87ms <nil> <nil>
+Ym chain                   len   85 bound   996002 size   956717 canon     10ms rat      9ms err <nil> <nil>
+
+== Ronda 1 del plan achicado (2026-12-07, Go 1.27.2 darwin/arm64) ==
+Reproductor de (a): .cache/pl024a/review024narrow_repro_test.go, TestNarrow024PublicRepro
+  Multiply(Pair{1,a}, Pair{1,b}), XML oficial, códigos de 1005 y 168 bytes,
+  cotas 1048232 y 1048566, compuesto 2096794; canónicos: fracción 7577/7944
+  palabras, entero 14304 palabras.
+  despacho por razón 16:            1.216-1.236 s (7 corridas)
+  en cruz si uno es entero y otro no: 366-379 ms
+  en cruz salvo dos enteros:        406-650 ms (máquina cargada)
+Las cifras de arriba de «en cruz» salen de .cache/pl024a, con otros cambios del
+revisor encima; las válidas son las del prototipo limpio ($S/p024, despacho
+«salvo dos enteros», carga del sistema 17-26 por un cql.test ajeno):
+  TestRepro024G (el caso de (a), 5 corridas), alternando en la misma sesión:
+    razón 16:          1.448-1.759 s
+    salvo dos enteros: 0.491-0.605 s; otra corrida 0.446-0.651 s
+  TestProbe024Narrow  Multiply .mol/mol 191 bytes 358-370 ms; 984 bytes 398-450 ms
+  TestProbe024PH      Convert -> [pH] 421 ms; -> mol/L 126 ms; canónico 132 ms
+  TestProbe024CallerCap  peor de 3, valores de 4096 a 65536 bits: 30 ms
+BenchmarkMulSize, entero por fracción (fracint/intfrac), -benchtime 10x, rat vs cross:
+  peor de cross: Mul/asym/intfrac w=128 3.5 -> 5.4 us; Div/asymrev/fracint w=512 5.7 -> 7.8 us
+  balanceados w=2048: 9.8-12.5 ms -> 8.9-10.3 ms
+  asimétricos con la fracción grande: 9-13 ms -> 21-52 us
+TestUseCrossTable falla en 8 casos (4 filas x 64/65 palabras): entero por 1/1000 y
+  entero por fracción balanceados pasan a cruz.
+
+== Ronda 2 del plan achicado (2026-12-07, carga del sistema 23-25) ==
+(a) Multiply de un código por sí mismo, fracciones de ~450 000 bits (prototipo $S/p024, TestRepro024H):
+  '500.''500.deg500.gon500        num=425340 den=445957  1.37-4.51 s
+  '500.''500.deg500.gon500.[pi]300 num=489141 den=509263  3.81-6.55 s
+  perfil: 70 % en big.Rat.Mul de combine (internal/engine/convert.go:299-301), sitio que
+  §3.3 ya lista y el prototipo no había reemplazado.
+  con combine por decimal.MulRat/QuoRat: los dos casos 0.59-0.84 s (8 corridas, misma carga)
+(a) review024r2-shapes.log (.cache/pl024c, sin combine corregido): Multiply de un código por sí
+  mismo, pi20 (848 bytes) 1.62 s, angle12 (1005 bytes) 1.83 s, angle 1.26 s; varios terminan en
+  "value is out of the range of float64" después de calcular.
+Con combine corregido ($S/p024, TestRepro024I, peor de 3, 2026-12-09, carga 5-7):
+  pi        Multiply 402 ms  Divide   4 ms  IsComparable   4 ms
+  pi20      Multiply 692 ms  Divide 197 ms  IsComparable 211 ms
+  angle     Multiply 613 ms  Divide  85 ms  IsComparable  81 ms
+  angle12   Multiply 773 ms  Divide 342 ms  IsComparable 342 ms
+  fracMixed Multiply 380 ms  Divide  89 ms  IsComparable  89 ms
+(a) review024r2-cross.log: la única forma donde el despacho pierde fuerte es entero / fracción
+  chica a 2^20 bits (Div int-small-frac: 48 us en big.Rat, 830 us en cruz); en tiempo absoluto,
+  menos de 1 ms.
+
+== Prototipo completo de §3.3 (2026-12-09, carga 5-8) ==
+Los 34 productos y cocientes de big.Rat de engine (convert, exact, product, range, engine) y
+special pasan por decimal.MulRat/QuoRat, que admiten alias (calculan en un Rat nuevo y copian)
+y usan el despacho «salvo dos enteros». go test ./... -skip 'Probe|Repro': todo pasa, barrido
+dorado incluido, salvo TestUseCrossTable (las filas que cambia 0a.2); RSS 150 MB.
+  TestRepro024G (caso de la ronda 1)      361-399 ms
+  TestRepro024H angle                     238-239 ms;  angle.[pi]300  290-318 ms
+  TestRepro024I peor de 3: angle12 Multiply 428 ms, Divide 349, IsComparable 354;
+                pi20 Multiply 203, IsComparable 280; los demás bajo 240 ms
+  TestProbe024Narrow  .mol/mol 191 bytes 91-94 ms; 984 bytes 151-166 ms
+  TestProbe024PH      Convert -> [pH] 256 ms
+  TestProbe024CallerCap  hasta 2^16 bits: 21 ms
+
+Code review ronda 2: ratio() por prefijo (2026-12-10)
+  Antes = ratio() con una potencia por fusión; después = exponente neto por
+  prefijo, elevado una vez. Multiply/Divide con el XML oficial (ucum.New), valor
+  1 en cada operando; `TestProductRatioCancelingPrefixMerges` repite los casos.
+  caso                                                        antes      después
+  140 x m1000 con ym.140 x m-1000, Multiply                   6.39 s     0.24 ms
+  140 x m1000 con ym0.140 x m1000, Divide                     6.99 s     0.17 ms
+  50 km300.50 mm300 con 50 Mm-300.50 um-300, Multiply         47 ms      31 ms
+  la misma pareja, Divide (da 1 m60000)                       34 ms      28 ms
+  60 Ym100.60 ym100 con 60 ym-100.60 Ym-100, Multiply         210 ms    86 ms
+  60 Ym100.60 ym100 con 60 ym100.60 Ym100, Divide             210 ms    106 ms
+  (n=100 del reproductor: 2.7 s antes.) Los cruzados llevan 50-60 copias por
+  prefijo porque el código tiene tope de 1024 bytes y la cota de 1 048 576 bits;
+  su costo restante es la canonicalización de los operandos, no ratio().

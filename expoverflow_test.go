@@ -38,6 +38,17 @@ import (
 // 2^62-1 = 4611686018427387903, 2^62+1 = 4611686018427387905,
 // 2^62+2^61 = 6917529027641081856, -2^63 = math.MinInt = -9223372036854775808
 // y -2^63+1 = -9223372036854775807. Nada sale de correr la librería.
+//
+// Plan 024: la cota de un código (MaxValueBits) llega antes que el exponente.
+// El exponente canónico de [ovs_k] es 2^(64-k), y la cota de su cadena es una
+// suma que crece igual: pasa de MaxValueBits desde unos 18 niveles. Así, con
+// cualquier cadena de definiciones, lo que antes era ErrExponentTooLarge es
+// ahora ErrValueTooLarge, y antes de expandir; los casos que antes valían, con
+// 62 niveles, también (su cota es de unos 2^62). Por eso estos tests piden
+// ErrValueTooLarge y usan cadenas de 10 niveles para lo que sigue valiendo.
+// ErrExponentTooLarge queda como defensa: mulExponent, addExponent y wrapExpand
+// no se pueden alcanzar desde un servicio con la cota, y los prueba
+// internal/engine/exponent_defense_test.go sobre la función.
 
 const (
 	ovLevels = 64
@@ -89,47 +100,46 @@ func ovServices(t testing.TB) (cs, ci ucum.Service) {
 	return ovCS, ovCI
 }
 
-// ovCase: want == "" significa ErrExponentTooLarge; si no, el código canónico.
+// ovCase: want == "" significa ErrValueTooLarge (la cota del código pasa de
+// MaxValueBits, antes de cualquier aritmética); si no, el código canónico.
 type ovCase struct {
 	name, code, want string
 }
 
 func ovCases() []ovCase {
 	return []ovCase{
-		// 4.1: 62 niveles caben, 63 y 64 no.
-		{"square 62 levels", "[ovs_2]", "m" + ovTwo62},
-		{"square 63 levels", "[ovs_1]", ""},
-		{"square 64 levels", "[ovs_0]", ""},
-		{"product 62 levels", "[ovd_2]", "m" + ovTwo62},
-		{"product 63 levels", "[ovd_1]", ""},
-		{"product 64 levels", "[ovd_0]", ""},
-		{"inverse square 62 levels", "[ovv_2]", "m" + ovTwo62},
-		{"inverse square 63 levels", "[ovv_1]", ""},
-		{"inverse square 64 levels", "[ovv_0]", ""},
-		{"negative square 62 levels", "[ovn_2]", "m" + ovTwo62},
-		{"negative square 64 levels", "[ovn_0]", ""},
+		// Con 10 niveles el exponente es 2^10 y la cota cabe.
+		{"square 10 levels", "[ovs_54]", "m1024"},
+		{"product 10 levels", "[ovd_54]", "m1024"},
+		{"inverse square 10 levels", "[ovv_54]", "m1024"},
+		{"negative square 10 levels", "[ovn_54]", "m1024"},
+		{"negative square 11 levels", "[ovn_53]", "m-2048"},
+		{"caller multiplies 2^10 by m", "[ovs_54].m", "m1025"},
+		{"caller divides 2^10 by m", "[ovs_54]/m", "m1023"},
+		{"caller divides 2^10 by itself", "[ovs_54]/[ovs_54]", "1"},
+		// 64 niveles de X-1: la cota crece de a poco y el exponente da +1.
 		{"alternating sign 64 levels", "[ovu_0]", "m"},
 
-		// -2^63 = math.MinInt cabe en int: es un resultado válido.
-		{"negative square 63 levels reaches MinInt", "[ovn_1]", "m" + ovMinInt},
-		{"MinInt plus one", "[ovn_1].m", "m-9223372036854775807"},
-		{"two negative quotients reach MinInt", "/[ovs_2]/[ovs_2]", "m" + ovMinInt},
-		// ... pero su opuesto (2^63), su doble y su potencia no.
+		// Desde 62 niveles la cota pasa de MaxValueBits, aunque el exponente
+		// quepa en un int (2^62, -2^63): se rechaza antes de expandir.
+		{"square 62 levels", "[ovs_2]", ""},
+		{"square 63 levels", "[ovs_1]", ""},
+		{"square 64 levels", "[ovs_0]", ""},
+		{"product 62 levels", "[ovd_2]", ""},
+		{"product 64 levels", "[ovd_0]", ""},
+		{"inverse square 62 levels", "[ovv_2]", ""},
+		{"inverse square 64 levels", "[ovv_0]", ""},
+		{"negative square 62 levels", "[ovn_2]", ""},
+		{"negative square 63 levels reaches MinInt", "[ovn_1]", ""},
+		{"negative square 64 levels", "[ovn_0]", ""},
+		{"MinInt plus one", "[ovn_1].m", ""},
+		{"two negative quotients reach MinInt", "/[ovs_2]/[ovs_2]", ""},
 		{"quotient negates MinInt", "/[ovn_1]", ""},
-		{"quotient by MinInt", "m/[ovn_1]", ""},
-		{"MinInt to the -1", "[ovn_1]-1", ""},
 		{"MinInt squared", "[ovn_1]2", ""},
-		{"MinInt times MinInt", "[ovn_1].[ovn_1]", ""},
-		{"MinInt minus one", "[ovn_1]/m", ""},
-		{"below MinInt by quotients", "/[ovs_2]/[ovs_2]/m", ""},
-
-		// Operaciones del llamador sobre un exponente válido de 2^62.
 		{"caller squares 2^62", "[ovs_2]2", ""},
 		{"caller multiplies 2^62 by itself", "[ovs_2].[ovs_2]", ""},
-		{"caller multiplies by m", "[ovs_2].m", "m4611686018427387905"},
-		{"caller divides by m", "[ovs_2]/m", "m4611686018427387903"},
-		{"caller multiplies 2^62 by 2^61", "[ovs_2].[ovs_3]", "m6917529027641081856"},
-		{"caller divides 2^62 by itself", "[ovs_2]/[ovs_2]", "1"},
+		{"caller multiplies by m", "[ovs_2].m", ""},
+		{"caller divides 2^62 by itself", "[ovs_2]/[ovs_2]", ""},
 		{"caller squares 63-level product", "[ovd_1]2", ""},
 	}
 }
@@ -142,7 +152,8 @@ func ovCode(ci bool, code string) string {
 }
 
 // 4.1, 4.3: los tres caminos exactos y el de float64 coinciden con la
-// aritmética, en los dos servicios.
+// aritmética, en los dos servicios; un código sobre la cota es ErrValueTooLarge
+// en todos.
 func TestExpOverflowCanonicalAPIs(t *testing.T) {
 	cs, ci := ovServices(t)
 	for _, isCI := range []bool{false, true} {
@@ -168,12 +179,12 @@ func TestExpOverflowCanonicalAPIs(t *testing.T) {
 						"Canonical": err, "CanonicalRat": rerr, "ConversionFactor": cerr,
 						"Convert": verr, "IsComparable": serr,
 					} {
-						if !errors.Is(e, ucum.ErrExponentTooLarge) {
-							t.Errorf("%s(%q) error = %v, want ErrExponentTooLarge", api, code, e)
+						if !errors.Is(e, ucum.ErrValueTooLarge) {
+							t.Errorf("%s(%q) error = %v, want ErrValueTooLarge", api, code, e)
 						}
 					}
-					if cmp, e := svc.IsComparable(code, "1"); !errors.Is(e, ucum.ErrExponentTooLarge) {
-						t.Errorf("IsComparable(%q, \"1\") = %v, %v, want ErrExponentTooLarge", code, cmp, e)
+					if cmp, e := svc.IsComparable(code, "1"); !errors.Is(e, ucum.ErrValueTooLarge) {
+						t.Errorf("IsComparable(%q, \"1\") = %v, %v, want ErrValueTooLarge", code, cmp, e)
 					}
 					return
 				}
@@ -195,7 +206,8 @@ func TestExpOverflowCanonicalAPIs(t *testing.T) {
 }
 
 // 4.3: con 64 niveles el exponente daba vuelta hasta 0 y la unidad resultaba
-// comparable con «1»: otra dimensión, no la pedida.
+// comparable con «1»: otra dimensión, no la pedida. Con la cota es un error
+// antes de expandir, y sigue sin ser comparable.
 func TestExpOverflowIsComparableWithDimensionlessIsAnError(t *testing.T) {
 	cs, ci := ovServices(t)
 	for _, f := range []string{"s", "d", "v", "n"} {
@@ -206,40 +218,42 @@ func TestExpOverflowIsComparableWithDimensionlessIsAnError(t *testing.T) {
 				c = strings.ToUpper(c)
 			}
 			ok, err := svc.IsComparable(c, "1")
-			if !errors.Is(err, ucum.ErrExponentTooLarge) || ok {
-				t.Errorf("%s IsComparable(%q, \"1\") = %v, %v, want false, ErrExponentTooLarge", label, c, ok, err)
+			if !errors.Is(err, ucum.ErrValueTooLarge) || ok {
+				t.Errorf("%s IsComparable(%q, \"1\") = %v, %v, want false, ErrValueTooLarge", label, c, ok, err)
 			}
-			if err := svc.ValidateInProperty(c, "test"); !errors.Is(err, ucum.ErrExponentTooLarge) {
-				t.Errorf("%s ValidateInProperty(%q) = %v, want ErrExponentTooLarge", label, c, err)
+			if err := svc.ValidateInProperty(c, "test"); !errors.Is(err, ucum.ErrValueTooLarge) {
+				t.Errorf("%s ValidateInProperty(%q) = %v, want ErrValueTooLarge", label, c, err)
 			}
 		}
 	}
 }
 
 // Un error no se queda en el caché: lo válido de la misma cadena sigue valiendo
-// y lo inválido sigue fallando en la segunda llamada.
+// y lo inválido sigue fallando en la segunda llamada, en cualquier orden.
 func TestExpOverflowErrorDoesNotPoisonTheCache(t *testing.T) {
 	svc, err := ucum.NewFromReader(strings.NewReader(dagOfficialXML(t, ovExtra())))
 	if err != nil {
 		t.Fatal(err)
 	}
 	for round := 0; round < 2; round++ {
-		if _, err := svc.Canonical(1, "[ovs_0]"); !errors.Is(err, ucum.ErrExponentTooLarge) {
-			t.Errorf("round %d: [ovs_0] error = %v, want ErrExponentTooLarge", round, err)
+		if _, err := svc.Canonical(1, "[ovs_0]"); !errors.Is(err, ucum.ErrValueTooLarge) {
+			t.Errorf("round %d: [ovs_0] error = %v, want ErrValueTooLarge", round, err)
 		}
-		if p, err := svc.Canonical(1, "[ovs_2]"); err != nil || p.Code != "m"+ovTwo62 {
-			t.Errorf("round %d: [ovs_2] = %v, %v, want m%s", round, p, err, ovTwo62)
+		// 2^10 y 2^12 por aritmética: 10 y 12 niveles de cuadrados.
+		if p, err := svc.Canonical(1, "[ovs_54]"); err != nil || p.Code != "m1024" {
+			t.Errorf("round %d: [ovs_54] = %v, %v, want m1024", round, p, err)
 		}
-		if _, err := svc.Canonical(1, "[ovs_1]"); !errors.Is(err, ucum.ErrExponentTooLarge) {
-			t.Errorf("round %d: [ovs_1] error = %v, want ErrExponentTooLarge", round, err)
+		if _, err := svc.Canonical(1, "[ovs_1]"); !errors.Is(err, ucum.ErrValueTooLarge) {
+			t.Errorf("round %d: [ovs_1] error = %v, want ErrValueTooLarge", round, err)
 		}
-		if p, err := svc.Canonical(1, "[ovs_5]"); err != nil || p.Code != "m576460752303423488" {
-			t.Errorf("round %d: [ovs_5] = %v, %v, want m2^59 = 576460752303423488", round, p, err)
+		if p, err := svc.Canonical(1, "[ovs_52]"); err != nil || p.Code != "m4096" {
+			t.Errorf("round %d: [ovs_52] = %v, %v, want m4096", round, p, err)
 		}
 	}
 }
 
-// 4.2: Multiply y Divide de dos operandos válidos cuyo exponente suma de más.
+// 4.2: Multiply y Divide con operandos de exponente enorme: ErrValueTooLarge, y
+// con los de 10 niveles el resultado de la aritmética.
 func TestExpOverflowMultiplyDivide(t *testing.T) {
 	cs, ci := ovServices(t)
 	type op struct {
@@ -247,22 +261,24 @@ func TestExpOverflowMultiplyDivide(t *testing.T) {
 		mul    bool
 		a, b   string
 		failed bool
-		// want es el código canónico del resultado: -2^63+1, 1, 2^62+2^61 y
-		// 2^62-2^61 = 2^61, por aritmética.
+		// want es el código canónico del resultado: 2^10+1, 1, 2^10+2^9, 2^10-2^9
+		// y 2^10+2^10, por aritmética.
 		want string
 	}
 	ops := []op{
 		{"multiply 2^62 by 2^62", true, "[ovs_2]", "[ovs_2]", true, ""},
-		{"multiply by the same 63-level product through d", true, "[ovd_2]", "[ovs_2]", true, ""},
+		{"multiply 2^62 by the same product through d", true, "[ovd_2]", "[ovs_2]", true, ""},
 		{"multiply MinInt by MinInt", true, "[ovn_1]", "[ovn_1]", true, ""},
-		{"multiply MinInt by m", true, "[ovn_1]", "m", false, "m-9223372036854775807"},
-		{"multiply 2^62 by its inverse", true, "[ovs_2]", "/[ovs_2]", false, "1"},
-		{"multiply 2^62 by 2^61", true, "[ovs_2]", "[ovs_3]", false, "m6917529027641081856"},
+		{"multiply 2^62 by its inverse", true, "[ovs_2]", "/[ovs_2]", true, ""},
 		{"divide 2^62 by its inverse", false, "[ovs_2]", "/[ovs_2]", true, ""},
 		{"divide 1 by MinInt", false, "1", "[ovn_1]", true, ""},
 		{"divide m by MinInt", false, "m", "[ovn_1]", true, ""},
-		{"divide 2^62 by itself", false, "[ovs_2]", "[ovs_2]", false, "1"},
-		{"divide 2^62 by 2^61", false, "[ovs_2]", "[ovs_3]", false, "m2305843009213693952"},
+		{"multiply 2^10 by m", true, "[ovs_54]", "m", false, "m1025"},
+		{"multiply 2^10 by its inverse", true, "[ovs_54]", "/[ovs_54]", false, "1"},
+		{"multiply 2^10 by 2^9", true, "[ovs_54]", "[ovs_55]", false, "m1536"},
+		{"divide 2^10 by itself", false, "[ovs_54]", "[ovs_54]", false, "1"},
+		{"divide 2^10 by 2^9", false, "[ovs_54]", "[ovs_55]", false, "m512"},
+		{"divide 2^10 by its inverse", false, "[ovs_54]", "/[ovs_54]", false, "m2048"},
 	}
 	for label, svc := range map[string]ucum.Service{"cs": cs, "ci": ci} {
 		for _, o := range ops {
@@ -277,8 +293,8 @@ func TestExpOverflowMultiplyDivide(t *testing.T) {
 				}
 				p, err := f(ucum.Pair{Value: 1, Code: a}, ucum.Pair{Value: 1, Code: b})
 				if o.failed {
-					if !errors.Is(err, ucum.ErrExponentTooLarge) {
-						t.Errorf("(%q, %q) = %v, %v, want ErrExponentTooLarge", a, b, p, err)
+					if !errors.Is(err, ucum.ErrValueTooLarge) {
+						t.Errorf("(%q, %q) = %v, %v, want ErrValueTooLarge", a, b, p, err)
 					}
 					return
 				}
@@ -378,18 +394,22 @@ func TestExpOverflowOfficialUnitsNeverOverflow(t *testing.T) {
 	}
 }
 
-// Un exponente 0 sobre una unidad de exponente 2^62 da la unidad (§18 ■4: u^0
-// es la multiplicación vacía): mulExponent con b = 0 no divide por cero.
+// Un exponente 0 sobre una unidad de exponente 2^10 da la unidad (§18 ■4: u^0
+// es la multiplicación vacía). Sobre la de 2^62 la cota la rechaza: el
+// exponente 0 cuenta como 1 porque la definición se expande antes de elevar.
 func TestExpOverflowZeroExponentIsUnity(t *testing.T) {
 	cs, _ := ovServices(t)
-	if got, err := cs.Canonical(1, "[ovs_2]0"); err != nil || got != (ucum.Pair{Value: 1, Code: "1"}) {
-		t.Errorf("Canonical(1, [ovs_2]0) = (%v, %v), want 1 1", got, err)
+	if got, err := cs.Canonical(1, "[ovs_54]0"); err != nil || got != (ucum.Pair{Value: 1, Code: "1"}) {
+		t.Errorf("Canonical(1, [ovs_54]0) = (%v, %v), want 1 1", got, err)
+	}
+	if _, err := cs.Canonical(1, "[ovs_2]0"); !errors.Is(err, ucum.ErrValueTooLarge) {
+		t.Errorf("Canonical(1, [ovs_2]0) error = %v, want ErrValueTooLarge", err)
 	}
 }
 
 // El mensaje del error no crece con la profundidad: una cadena de 300 niveles
-// desborda a 63 de la hoja, y los 237 de arriba no agregan «expand unit» cada
-// uno (antes, unos 5400 bytes).
+// se rechaza por su cota, y el mensaje nombra el código y la cota, no un
+// «expand unit» por nivel (antes, unos 5400 bytes).
 func TestExpOverflowMessageStaysShort(t *testing.T) {
 	var b strings.Builder
 	const n = 300
@@ -409,28 +429,30 @@ func TestExpOverflowMessageStaysShort(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, err = svc.Canonical(1, "[ovl_0]")
-	if !errors.Is(err, ucum.ErrExponentTooLarge) {
-		t.Fatalf("Canonical(1, [ovl_0]) error = %v, want ErrExponentTooLarge", err)
+	if !errors.Is(err, ucum.ErrValueTooLarge) {
+		t.Fatalf("Canonical(1, [ovl_0]) error = %v, want ErrValueTooLarge", err)
 	}
 	if len(err.Error()) > 300 {
 		t.Errorf("error message is %d bytes, want at most 300: %.200s…", len(err.Error()), err.Error())
 	}
-	// [ovl_k] vale m^(2^(300-k)): [ovl_238] es m^(2^62) y elevarlo al cuadrado en
-	// la definición de [ovl_237] es el primer desborde; el mensaje la nombra.
-	if !strings.Contains(err.Error(), `"[ovl_237]"`) {
-		t.Errorf("error message %q does not name [ovl_237], the unit whose definition overflows", err)
+	if !strings.Contains(err.Error(), `"[ovl_0]"`) {
+		t.Errorf("error message %q does not name the code [ovl_0]", err)
 	}
 }
 
-// El error de Multiply o Divide nombra la operación: el exponente que no cabe es
-// el del resultado, no el de un operando.
+// El error de Multiply o Divide por el código que arman nombra la operación: el
+// tamaño que no cabe es el del resultado, no el de un operando. Con un prefijo
+// propio q = 10^-9999, «m999» por «qm» arma «qm1000» (cota de 33 M bits) aunque
+// cada operando quepa; un valor 0 lo hace barato.
 func TestExpOverflowMultiplyDivideNameTheOperation(t *testing.T) {
-	cs, _ := ovServices(t)
-	one := func(code string) ucum.Pair { return ucum.Pair{Value: 1, Code: code} }
-	if _, err := cs.Multiply(one("[ovs_2]"), one("[ovs_2]")); err == nil || !strings.Contains(err.Error(), "[ovs_2] times [ovs_2]") {
-		t.Errorf("Multiply([ovs_2], [ovs_2]) error = %v, want it to name the product", err)
+	svc := composedXMLService(t)
+	zero := func(code string) ucum.Pair { return ucum.Pair{Value: 0, Code: code} }
+	_, err := svc.Multiply(zero("m999"), zero("qm"))
+	if !errors.Is(err, ucum.ErrValueTooLarge) || !strings.Contains(err.Error(), "m999 times qm") {
+		t.Errorf("Multiply(m999, qm) error = %v, want ErrValueTooLarge naming the product", err)
 	}
-	if _, err := cs.Divide(one("[ovs_2]"), one("/[ovs_2]")); err == nil || !strings.Contains(err.Error(), "[ovs_2] divided by /[ovs_2]") {
-		t.Errorf("Divide([ovs_2], /[ovs_2]) error = %v, want it to name the quotient", err)
+	_, err = svc.Divide(zero("m999"), ucum.Pair{Value: 1, Code: "/qm"})
+	if !errors.Is(err, ucum.ErrValueTooLarge) || !strings.Contains(err.Error(), "m999 divided by /qm") {
+		t.Errorf("Divide(m999, /qm) error = %v, want ErrValueTooLarge naming the quotient", err)
 	}
 }

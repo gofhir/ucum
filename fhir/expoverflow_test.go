@@ -24,12 +24,16 @@ import (
 //	n: X-2  [ovn_1] = -2^63 = math.MinInt (cabe); su opuesto 2^63 no
 //
 // 2^62 = 4611686018427387904 y -2^63 = -9223372036854775808.
+//
+// Plan 024: la cota de un código llega antes que el exponente. Una cadena de más
+// de unos 17 niveles tiene una cota sobre MaxValueBits, así que lo que daba
+// ErrExponentTooLarge, y lo que valía con 62 niveles, es ErrValueTooLarge, antes
+// de expandir. Con 10 niveles el exponente es 2^10 y vale. ErrExponentTooLarge
+// queda como defensa que un servicio no alcanza (internal/engine).
 
 const (
 	ovLevels = 64
 	ovSystem = "http://unitsofmeasure.org"
-	ovTwo62  = "4611686018427387904"
-	ovMinInt = "-9223372036854775808"
 )
 
 func ovChain(family, tmpl string) string {
@@ -85,24 +89,29 @@ func ovComparators(t testing.TB) (cs, ci *fhir.Comparator) {
 }
 
 type ovCase struct {
-	name, code, want string // want == "" : ErrExponentTooLarge
+	name, code, want string // want == "" : ErrValueTooLarge
 }
 
 func ovCases() []ovCase {
 	return []ovCase{
-		{"square 62 levels", "[ovs_2]", "m" + ovTwo62},
+		// Con 10 niveles el exponente es 2^10 (-2^11 con 11 de X-2) y la cota cabe.
+		{"square 10 levels", "[ovs_54]", "m1024"},
+		{"product 10 levels", "[ovd_54]", "m1024"},
+		{"negative square 11 levels", "[ovn_53]", "m-2048"},
+		{"caller divides 2^10 by m", "[ovs_54]/m", "m1023"},
+		// Sobre la cota, aunque el exponente cupiera en un int.
+		{"square 62 levels", "[ovs_2]", ""},
 		{"square 63 levels", "[ovs_1]", ""},
 		{"square 64 levels", "[ovs_0]", ""},
-		{"product 62 levels", "[ovd_2]", "m" + ovTwo62},
-		{"product 63 levels", "[ovd_1]", ""},
+		{"product 62 levels", "[ovd_2]", ""},
 		{"product 64 levels", "[ovd_0]", ""},
-		{"negative square 62 levels", "[ovn_2]", "m" + ovTwo62},
-		{"negative square 63 levels reaches MinInt", "[ovn_1]", "m" + ovMinInt},
+		{"negative square 62 levels", "[ovn_2]", ""},
+		{"negative square 63 levels reaches MinInt", "[ovn_1]", ""},
 		{"negative square 64 levels", "[ovn_0]", ""},
 		{"quotient negates MinInt", "/[ovn_1]", ""},
 		{"caller squares 2^62", "[ovs_2]2", ""},
 		{"caller multiplies 2^62 by itself", "[ovs_2].[ovs_2]", ""},
-		{"caller divides 2^62 by m", "[ovs_2]/m", "m4611686018427387903"},
+		{"caller divides 2^62 by m", "[ovs_2]/m", ""},
 	}
 }
 
@@ -129,8 +138,8 @@ func TestExpOverflowFHIR(t *testing.T) {
 					for api, e := range map[string]error{
 						"CanonicalKey": kerr, "Compare": cerr, "ConvertDecimal": derr, "Comparable": serr,
 					} {
-						if !errors.Is(e, ucum.ErrExponentTooLarge) {
-							t.Errorf("%s(%q) error = %v, want ErrExponentTooLarge", api, code, e)
+						if !errors.Is(e, ucum.ErrValueTooLarge) {
+							t.Errorf("%s(%q) error = %v, want ErrValueTooLarge", api, code, e)
 						}
 					}
 					if same {
@@ -145,9 +154,9 @@ func TestExpOverflowFHIR(t *testing.T) {
 					t.Errorf("CanonicalKey(%q) = %q, %v, want %q, 1", code, key, val, c.want)
 				}
 				// Distinta dimensión que «1»: Compare dice «no comparable», no un
-				// error de exponente.
-				if errors.Is(cerr, ucum.ErrExponentTooLarge) || errors.Is(derr, ucum.ErrExponentTooLarge) {
-					t.Errorf("%q: spurious ErrExponentTooLarge: %v / %v", code, cerr, derr)
+				// error de tamaño.
+				if errors.Is(cerr, ucum.ErrValueTooLarge) || errors.Is(derr, ucum.ErrValueTooLarge) {
+					t.Errorf("%q: spurious ErrValueTooLarge: %v / %v", code, cerr, derr)
 				}
 			})
 		}

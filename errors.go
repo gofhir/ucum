@@ -45,9 +45,11 @@ var (
 	ErrCodeTooComplex = ucumerr.ErrCodeTooComplex
 
 	// ErrExponentTooLarge is returned for an exponent whose magnitude exceeds
-	// MaxExponent, and for a canonical exponent that does not fit in an int,
-	// which a chain of custom definitions can reach (UCUM §19 ■1: an
-	// implementation need not represent every dimension).
+	// MaxExponent, and, as a defense, for a canonical exponent that does not fit
+	// in an int (UCUM §19 ■1: an implementation need not represent every
+	// dimension). With the bound on the size of a code (MaxValueBits) a service
+	// does not reach the second case: such an exponent needs a bound above 2^63,
+	// and ErrValueTooLarge comes first.
 	ErrExponentTooLarge = ucumerr.ErrExponentTooLarge
 
 	// ErrOutOfRange is returned by Canonical, Convert, Multiply and Divide when
@@ -85,6 +87,28 @@ var (
 
 	// ErrNilValue is returned when a *big.Rat argument is nil.
 	ErrNilValue = engine.ErrNilValue
+
+	// ErrValueTooLarge is returned for an exact value above its bound, in two
+	// cases (see MaxValueBits and MaxInputBits).
+	//
+	// A code whose bound is above MaxValueBits: the bound is a sum over the
+	// symbols of the code, computed from its syntax before any arithmetic, so it
+	// rejects some codes that would reduce to a small value, such as
+	// "'1000/'1000.'1000". It comes from every method that expands a code,
+	// wrapped in a ValidationError or a ConversionError like the other errors of
+	// a code, and from New, for a definition of [pi] above the bound, which is
+	// neither a ValidationError nor a ConversionError: it is no error of a
+	// code.
+	// Validate and Analyze do not expand and do not give it. Multiply and Divide
+	// give it for a result unit above twice MaxValueBits.
+	//
+	// A *big.Rat above MaxInputBits bits given to ConvertRat or CanonicalRat,
+	// and to ConvertDecimal, CanonicalKey and Compare of package fhir. It is
+	// checked first, right after the nil check, before any code, so it wins over
+	// an invalid code, a division by zero or ErrNotRational. Like ErrNilValue it
+	// names the function and is no ConversionError or ValidationError:
+	// errors.As does not find them.
+	ErrValueTooLarge = ucumerr.ErrValueTooLarge
 )
 
 // MaxCacheEntries is how many parsed codes a service keeps per cache generation.
@@ -120,4 +144,24 @@ const (
 
 	// MaxExponent is the largest exponent magnitude accepted.
 	MaxExponent = ucumerr.MaxExponent
+)
+
+// Bounds on the size of an exact value, in bits. The size of a rational is the
+// bits of its numerator plus the bits of its denominator, counting 1 for the
+// denominator of an integer.
+const (
+	// MaxValueBits is the largest bound a code may have. The bound is a sum over
+	// the symbols of the code, not the size of its result: it is computed from
+	// the syntax tree before any arithmetic, and it is at least the size of
+	// every value the expansion builds. Every unit of the official definitions,
+	// alone, with a prefix and an exponent from -1000 to 1000, is within it.
+	// Multiply and Divide check the code they compose for the result against
+	// twice this number. A code above it is ErrValueTooLarge.
+	MaxValueBits = ucumerr.MaxValueBits
+
+	// MaxInputBits is the largest *big.Rat a caller may pass to ConvertRat and
+	// CanonicalRat, and through them to the fhir package: 16 384 bits, about
+	// 4 900 decimal digits. A float64 needs at most about 2 100. A larger value
+	// is ErrValueTooLarge, checked before anything about the code.
+	MaxInputBits = ucumerr.MaxInputBits
 )
