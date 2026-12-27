@@ -211,18 +211,18 @@ func (p *productUnit) addPrefixExponent(pfx *model.Prefix, n int) {
 	p.merges[pfx] = sum
 }
 
-// ratio es el valor del código compuesto dividido por la multiplicación de los valores
-// de los operandos: el de los prefijos que juntar los átomos cambió. Los átomos,
-// los números y los prefijos que no se juntaron valen lo mismo en
-// ambos lados y se cancelan.
-func (p *productUnit) ratio() *big.Rat {
-	r := decimal.FromInt(1)
+// unmerged es raw dividido por el valor de los prefijos que juntar los átomos
+// cambió, cada uno a su exponente neto y sin reducir. Los átomos, los números y
+// los prefijos que no se juntaron valen lo mismo en los operandos y en el código
+// compuesto, y se cancelan.
+func (p *productUnit) unmerged(raw *big.Rat) *decimal.Quotient {
+	q := decimal.NewQuotient(raw)
 	for pfx, e := range p.merges {
 		if e != 0 {
-			r = r.Mul(pfx.Value.Pow(e))
+			q.Quo(pfx.Value.Pow(e).Rat())
 		}
 	}
-	return r.Rat()
+	return q
 }
 
 // prefixRat returns the value of a prefix, or 1 for none.
@@ -319,17 +319,24 @@ func (s *Service) productResult(t1, t2 *expr.Term, div bool, raw *big.Rat, can1,
 		}
 		return Pair{}, false, nil //nolint:nilerr // otro error de la cota deja la unidad canónica.
 	}
-	var exact *big.Rat
-	if pu.sameAs(t) {
-		exact = decimal.QuoRat(new(big.Rat), raw, pu.ratio())
-	} else if exact = s.factorResult(t, raw, can1, can2, div, want); exact == nil {
-		return Pair{}, false, nil
+	var out float64
+	switch {
+	case !pu.sameAs(t):
+		q := s.factorResult(t, raw, can1, can2, div, want)
+		if q == nil {
+			return Pair{}, false, nil
+		}
+		out = q.Float64()
+	case len(pu.merges) == 0:
+		// Sin prefijos juntados raw ya es el valor exacto.
+		out, _ = raw.Float64()
+	default:
+		out = pu.unmerged(raw).Float64()
 	}
 	// Pasar a un prefijo menor puede llevar el valor más allá de lo que cabe en
 	// float64 (un atolitro a la centésima potencia), donde el canónico aún cabe.
 	// Un resultado que desbordó, o cayó bajo el rango normal donde float64 pierde
 	// precisión, se deja al camino canónico.
-	out, _ := exact.Float64()
 	if math.IsInf(out, 0) || (raw.Sign() != 0 && math.Abs(out) < smallestNormal) {
 		return Pair{}, false, nil
 	}
@@ -337,13 +344,22 @@ func (s *Service) productResult(t1, t2 *expr.Term, div bool, raw *big.Rat, can1,
 }
 
 // factorResult es el valor de raw, v1 op v2 en las escalas canónicas, escrito en
-// el código t: el exacto canónico dividido por el factor de t. Devuelve nil si t
-// no se canonicaliza a la unidad want o si vale 0.
-func (s *Service) factorResult(t *expr.Term, raw *big.Rat, can1, can2 *model.Canonical, div bool, want string) *big.Rat {
-	can, err := s.canonicalizeTerm(t, s.specialContextOf(t), 0)
+// el código t: el exacto canónico dividido por el factor de t, sin reducir.
+// Devuelve nil si t no se canonicaliza a la unidad want o si vale 0.
+func (s *Service) factorResult(t *expr.Term, raw *big.Rat, can1, can2 *model.Canonical, div bool, want string) *decimal.Quotient {
+	can, err := s.canonicalizeTerm(t, s.specialContextOf(t), 0, fullExpansion)
 	if err != nil || can.Value.IsZero() || expr.ComposeCanonicalUnits(can) != want {
 		return nil
 	}
-	exact := decimal.MulRat(new(big.Rat), raw, canonicalFactor(can1, can2, div))
-	return decimal.QuoRat(exact, exact, can.Value.Rat())
+	return canonicalQuotient(raw, can1, can2, div).Quo(can.Value.Rat())
+}
+
+// canonicalQuotient es raw por el factor de la forma canónica del resultado (ver
+// canonicalFactor), sin reducir. El valor de can2 no es cero si div.
+func canonicalQuotient(raw *big.Rat, can1, can2 *model.Canonical, div bool) *decimal.Quotient {
+	q := decimal.NewQuotient(raw).Mul(can1.Value.Rat())
+	if div {
+		return q.Quo(can2.Value.Rat())
+	}
+	return q.Mul(can2.Value.Rat())
 }

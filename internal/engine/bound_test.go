@@ -164,7 +164,7 @@ func TestBoundBoundsTheCanonicalValue(t *testing.T) {
 // canonicalOfDefinitionTerm expande sin el chequeo de entrada, para comparar el
 // tamaño real con la cota.
 func (s *Service) canonicalOfDefinitionTerm(t *expr.Term) (*model.Canonical, error) {
-	return s.canonicalizeTerm(t, s.specialContextOf(t), 0)
+	return s.canonicalizeTerm(t, s.specialContextOf(t), 0, fullExpansion)
 }
 
 // §5.6: determinista, frío y caliente, y con hilos.

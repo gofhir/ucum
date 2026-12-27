@@ -34,7 +34,10 @@ type Service interface {
 	// Multiply and Divide write the result in the operands' own units, merging
 	// the same atom into its smaller prefix: 12 cm times 3 cm is 36 cm2, and
 	// 2 cm times 2 m is 400 cm2. An operand with a special or an arbitrary unit,
-	// or a value that is not finite, gives the result in canonical units.
+	// or a value that is not finite, gives the result in canonical units, and so
+	// does a result that is zero, subnormal or infinite as a float64 in the
+	// operands' units while its exact value is not zero, or whose composed code
+	// would have an exponent beyond what a code can hold.
 	//
 	// Each operand is bounded by MaxValueBits, and the code composed for the
 	// result by twice that, since merging two prefixes of the same atom can build

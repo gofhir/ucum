@@ -168,16 +168,14 @@ func (s *Service) atomBound(u *model.Unit, stack *[]*model.Unit) (int64, error) 
 // definitionBound es el tamaño del valor numérico de u más la cota de la
 // expresión que lo define.
 func (s *Service) definitionBound(u *model.Unit, stack *[]*model.Unit) (int64, error) {
-	text := u.Value.Unit
-	n := u.Value.Value.Bits()
+	var text string
+	var n int64
 	if u.IsSpecial {
-		text = u.Value.Function.Reference()
+		// Sin handler, NativeUnit no da ninguna y queda la referencia.
+		text = referenceOf(u, special.Use{Handler: s.handlers[u.Code]})
 		n = decimal.FromInt(1).Bits()
-		if h, ok := s.handlers[u.Code]; ok {
-			if native, ok := (special.Use{Handler: h}).NativeUnit(); ok {
-				text = native
-			}
-		}
+	} else {
+		text, n = u.Value.Unit, u.Value.Value.Bits()
 	}
 	if text == "" || text == "1" {
 		return n, nil
