@@ -1,5 +1,12 @@
 # Changelog
 
+## [4.6.0](https://github.com/gofhir/ucum/compare/v4.5.4...v4.6.0) (2026-12-27)
+
+
+### Features
+
+* bound the size of exact values ([d8149ab](https://github.com/gofhir/ucum/commit/d8149aba68f364b0a7bb13064b5f9ef2a32e3be5))
+
 ## [4.5.4](https://github.com/gofhir/ucum/compare/v4.5.3...v4.5.4) (2026-12-02)
 
 
