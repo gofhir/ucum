@@ -1,5 +1,12 @@
 # Changelog
 
+## [4.6.2](https://github.com/gofhir/ucum/compare/v4.6.1...v4.6.2) (2026-12-28)
+
+
+### Bug Fixes
+
+* read the coefficient of a special unit as a number ([6b54ca0](https://github.com/gofhir/ucum/commit/6b54ca0185ef46901ef91c3645ed4684f32d1196))
+
 ## [4.6.1](https://github.com/gofhir/ucum/compare/v4.6.0...v4.6.1) (2026-12-28)
 
 
