@@ -25,7 +25,7 @@ func bytesPerCall(f func()) uint64 {
 
 // nativeService es un servicio cuyo %[slope] lleva el coeficiente 1e<zeros>, y
 // el término de esa unidad. Como atan da radianes, ni su forma canónica ni su
-// cota usan el coeficiente ni el texto de la referencia.
+// cota usan el coeficiente.
 func nativeService(t *testing.T, zeros int) (*Service, *expr.Term) {
 	t.Helper()
 	xml := strings.Replace(boundXML(t, ""), `name="100tan" value="1"`, fmt.Sprintf(`name="100tan" value="1e%d"`, zeros), 1)
@@ -56,9 +56,9 @@ func TestNativeUnitBoundLeavesOutTheCoefficient(t *testing.T) {
 	}
 }
 
-// Plan 025 §3.3: con una unidad nativa, el texto de la referencia no se arma. Un
-// coeficiente de 8192 ceros asigna lo mismo que uno de 16; armarlo y botarlo
-// son unos 36 KB de diferencia. Con -race no hay presupuesto de bytes.
+// Plan 025 §3.3: con una unidad nativa, el coeficiente no se toca. Uno de 8192
+// ceros asigna lo mismo que uno de 16; escribirlo como texto y botarlo son unos
+// 36 KB de diferencia. Con -race no hay presupuesto de bytes.
 func TestNativeUnitDoesNotBuildTheReference(t *testing.T) {
 	var bound, full [2]uint64
 	for i, zeros := range []int{16, 8192} {

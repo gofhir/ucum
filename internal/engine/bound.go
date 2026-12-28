@@ -172,12 +172,15 @@ func (s *Service) definitionBound(u *model.Unit, stack *[]*model.Unit) (int64, e
 	var n int64
 	if u.IsSpecial {
 		// Sin handler, NativeUnit no da ninguna y queda la referencia.
-		text = referenceOf(u, special.Use{Handler: s.handlers[u.Code]})
-		n = decimal.FromInt(1).Bits()
+		var ref decimal.Decimal
+		ref, text = referenceOf(u, special.Use{Handler: s.handlers[u.Code]})
+		n = ref.Bits()
 	} else {
 		text, n = u.Value.Unit, u.Value.Value.Bits()
 	}
-	if text == "" || text == "1" {
+	// §23 ■1 exige la unidad de una escala especial: vacía no es 1, y el
+	// análisis de abajo la rechaza.
+	if text == "1" || text == "" && !u.IsSpecial {
 		return n, nil
 	}
 	t, err := s.parseDefinition(text)

@@ -83,8 +83,8 @@ func TestCelsiusCodeAndReference(t *testing.T) {
 	}
 	// The reference quantity is data in the definitions, not a field on the
 	// handler: Cel is declared cel(1 K).
-	if got := referenceOf(t, "Cel"); got != "1.K" {
-		t.Errorf("Cel reference = %q, want %q", got, "1.K")
+	if got := referenceOf(t, "Cel"); got != "1 K" {
+		t.Errorf("Cel reference = %q, want %q", got, "1 K")
 	}
 }
 
@@ -220,8 +220,8 @@ func TestPHCodeAndReference(t *testing.T) {
 	if h.code() != "[pH]" {
 		t.Errorf("pH.code() = %q, want %q", h.code(), "[pH]")
 	}
-	if got := referenceOf(t, "[pH]"); got != "1.mol/l" {
-		t.Errorf("pH reference = %q, want %q", got, "1.mol/l")
+	if got := referenceOf(t, "[pH]"); got != "1 mol/l" {
+		t.Errorf("pH reference = %q, want %q", got, "1 mol/l")
 	}
 }
 
@@ -231,18 +231,18 @@ func TestPHCodeAndReference(t *testing.T) {
 // were wrong there.
 func TestSpecialReferencesComeFromDefinitions(t *testing.T) {
 	want := map[string]string{
-		"Cel":             "1.K",
-		"[degF]":          "5.K/9",
-		"[degRe]":         "5.K/4",
-		"[pH]":            "1.mol/l",
-		"B":               "1.1",
-		"B[V]":            "1.V",
-		"B[SPL]":          "2.10*-5.Pa",
-		"B[10.nV]":        "10.nV",
-		"[p'diop]":        "1.rad",
-		"%[slope]":        "1.deg",
-		"[m/s2/Hz^(1/2)]": "1.m2/s4/Hz",
-		"[hp'_C]":         "1.1",
+		"Cel":             "1 K",
+		"[degF]":          "5 K/9",
+		"[degRe]":         "5 K/4",
+		"[pH]":            "1 mol/l",
+		"B":               "1 1",
+		"B[V]":            "1 V",
+		"B[SPL]":          "2 10*-5.Pa",
+		"B[10.nV]":        "10 nV",
+		"[p'diop]":        "1 rad",
+		"%[slope]":        "1 deg",
+		"[m/s2/Hz^(1/2)]": "1 m2/s4/Hz",
+		"[hp'_C]":         "1 1",
 	}
 	for code, ref := range want {
 		if got := referenceOf(t, code); got != ref {
@@ -265,7 +265,8 @@ func handlersOf(t *testing.T) map[string]Handler {
 	return handlers
 }
 
-// referenceOf returns the reference expression a special unit's definition gives.
+// referenceOf returns the number and the unit of the reference quantity a
+// special unit's definition gives, separated by a space.
 func referenceOf(t *testing.T, code string) string {
 	t.Helper()
 	m, err := essence.Load(nil)
@@ -276,7 +277,7 @@ func referenceOf(t *testing.T, code string) string {
 	if u == nil || u.Value == nil {
 		t.Fatalf("no definition for %q", code)
 	}
-	return u.Value.Function.Reference()
+	return u.Value.Function.Value.String() + " " + u.Value.Function.Unit
 }
 
 // Bel (logHandler, power ratio) tests.

@@ -106,8 +106,11 @@ const (
 	// code, computed from its syntax tree before any arithmetic: each symbol
 	// counts |exponent| times the size of its prefix plus the bound of its unit,
 	// and a defined unit counts the size of its numeric value plus the bound of
-	// its definition, so the bound is at least the size of every value the
-	// expansion builds. A code whose bound is above MaxValueBits is
+	// its definition (for a special unit, the coefficient and the unit of its
+	// conversion function, or 1 and the fixed unit of a function that has one,
+	// such as radians for the tangents; a definition that is just "1" adds
+	// nothing), so the bound is at least the size of every value the expansion
+	// builds. A code whose bound is above MaxValueBits is
 	// ErrValueTooLarge, though its result may be small: "'1000/'1000.'1000"
 	// reduces to a short value and is rejected all the same. Every unit of the
 	// official definitions, alone, with a prefix and an exponent from -1000 to

@@ -199,10 +199,12 @@ func (s *Service) canonicalizeSymbol(sym *expr.Symbol, ctx specialContext, depth
 		// degf(5 K/9) so it is 5/9. Reading it from the definitions is what makes
 		// a gradient in [degF] differ from one in Cel — hardcoding 1 for every
 		// special unit made them identical, and wrong by a factor of 1.8.
-		// El texto de la referencia se arma con el coeficiente real sea cual sea
-		// el modo: lo que se lee de él decide las unidades y los errores.
-		unitExpr = referenceOf(u, use)
-		unitValue = decimal.FromInt(1)
+		// El coeficiente se multiplica como número (§23 ■1: es un número de
+		// punto flotante, no un código), leído según el modo como el de
+		// cualquier unidad.
+		var ref decimal.Decimal
+		ref, unitExpr = referenceOf(u, use)
+		unitValue = mode.read(ref)
 
 		switch ctx {
 		case specialStandalone:
@@ -239,14 +241,17 @@ func (s *Service) canonicalizeSymbol(sym *expr.Symbol, ctx specialContext, depth
 		return nil, fmt.Errorf("unit %q: %w", u.Code, &tooLargeError{bound: bound, limit: ucumerr.MaxValueBits})
 	}
 
-	// Parse and canonicalize the unit's value expression.
+	// Parse and canonicalize the unit's value expression. Una escala especial
+	// que usa su referencia y no declara unidad no llega aquí: atomBound ya la
+	// rechazó.
 	if unitExpr == "" || unitExpr == "1" {
 		// Dimensionless unit.
 		return dimensionlessCanonical(prefixVal.Mul(unitValue), sym.Exponent)
 	}
 
-	// The reference expression of a special unit contains no special units of its
-	// own, so it canonicalizes in the ordinary way.
+	// The reference expression of a special unit canonicalizes in the ordinary
+	// way. En las definiciones oficiales ninguna usa otra unidad especial; en un
+	// XML propio puede.
 	can, err := s.expandDefinition(u.Code, unitExpr, depth, mode)
 	if err != nil {
 		return nil, wrapExpand(u.Code, err)
@@ -263,15 +268,15 @@ func (s *Service) canonicalizeSymbol(sym *expr.Symbol, ctx specialContext, depth
 	return can, nil
 }
 
-// referenceOf es la expresión por la que escala una unidad especial. Un handler
-// que da su resultado en una unidad fija escala por ella y no por la referencia
-// declarada: atan da radianes aunque la definición diga deg. Se elige antes de
-// armar el texto de la referencia, que crece con su coeficiente.
-func referenceOf(u *model.Unit, use special.Use) string {
+// referenceOf es la cantidad por la que escala una unidad especial: un número y
+// el texto de una unidad. Un handler que da su resultado en una unidad fija
+// escala por 1 de ella y no por la referencia declarada: atan da radianes aunque
+// la definición diga deg.
+func referenceOf(u *model.Unit, use special.Use) (number decimal.Decimal, unit string) {
 	if native, ok := use.NativeUnit(); ok {
-		return native
+		return decimal.FromInt(1), native
 	}
-	return u.Value.Function.Reference()
+	return u.Value.Function.Value, u.Value.Function.Unit
 }
 
 // expandDefinition is the canonical form of the definition expression text of

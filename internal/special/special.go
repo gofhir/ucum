@@ -23,7 +23,9 @@ import (
 // A handler carries only the shape of that conversion. Every figure the
 // definitions state — the reference unit and its multiplier — is read from the
 // XML and applied by the canonicalizer, so no handler repeats a number that
-// ucum-essence.xml already gives.
+// ucum-essence.xml already gives. The exception is a handler with a fixed unit
+// (see Use.NativeUnit): it scales by that unit, and the reference its definition
+// states is not used.
 type Handler interface {
 	code() string
 	toCanonical(value float64) float64
