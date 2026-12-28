@@ -1,0 +1,246 @@
+# Sondas del plan 026 (2026-12-28)
+
+## @lhncbc/ucum-lhc 8.0.1 (npm pack @lhncbc/ucum-lhc; npm install --omit=dev --ignore-scripts; node run.js)
+const fs=require('fs');
+const P='./package/source-cjs/';
+const {Unit}=require(P+'unit.js');
+const T=require(P+'unitTables.js').UnitTables.getInstance();
+const U=require(P+'ucumLhcUtils.js').UcumLhcUtils.getInstance();
+for (const [code,base,to,vals] of [['Cel',1,'K',[5,0.5,1.5]],['B[V]',null,'V',[0.5,2]]]) {
+  const u=T.getUnitByCode(code), m0=u.magnitude_;
+  for(const v of vals){ u.magnitude_=m0*v; const r=U.convertUnitTo(code,1,to); const b=U.convertUnitTo(to,r.toVal,code); console.log('lhc',code,'coef',v,'-> 1 =',r.toVal,to,'back',b.toVal);} u.magnitude_=m0; }
+### salida
+lhc Cel coef 5 -> 1 = 1370.75 K back 1
+lhc Cel coef 0.5 -> 1 = 137.075 K back 1
+lhc Cel coef 1.5 -> 1 = 411.22499999999997 K back 1
+lhc B[V] coef 0.5 -> 1 = 1.5811388300841898 V back 1
+lhc B[V] coef 2 -> 1 = 6.324555320336759 V back 1
+
+## Ucum-java 1.0.10 (java -cp ucum-1.0.10.jar F.java internal/essence/ucum-essence.xml)
+import org.fhir.ucum.*; import java.nio.file.*;
+public class F { public static void main(String[] a) throws Exception {
+ String x=Files.readString(Path.of(a[0]));
+ for(String v:new String[]{"5","0.5","1.5"}) for (String fn: new String[]{"Cel","degF"}) {
+  String u = fn.equals("Cel")? "Cel":"[degF]";
+  // cambia el coeficiente de la unidad oficial
+  String y=x.replaceAll("<function name=\""+fn+"\" value=\"[^\"]*\"","<function name=\""+fn+"\" value=\""+v+"\"");
+  if (y.equals(x) && !v.equals("5")) System.out.println("SIN CAMBIO");
+  Path p=Files.createTempFile("u",".xml"); Files.writeString(p,y);
+  UcumEssenceService s=new UcumEssenceService(p.toString()); String r;
+  try { Pair q=s.getCanonicalForm(new Pair(new Decimal("1"),u)); r=q.getValue().asDecimal()+" "+q.getCode(); } catch(Throwable t){ r="EXC "+t; }
+  System.out.println("java "+u+" value="+v+" -> "+r); Files.delete(p);
+ } } }
+### salida
+java Cel value=5 -> EXC org.fhir.ucum.UcumException: Not handled yet (special unit with offset from 0 at intersect)
+java [degF] value=5 -> EXC org.fhir.ucum.UcumException: Not handled yet (special unit with offset from 0 at intersect)
+java Cel value=0.5 -> EXC org.fhir.ucum.UcumException: Not handled yet (special unit with offset from 0 at intersect)
+java [degF] value=0.5 -> EXC org.fhir.ucum.UcumException: Not handled yet (special unit with offset from 0 at intersect)
+java Cel value=1.5 -> EXC org.fhir.ucum.UcumException: Not handled yet (special unit with offset from 0 at intersect)
+java [degF] value=1.5 -> EXC org.fhir.ucum.UcumException: Not handled yet (special unit with offset from 0 at intersect)
+
+## Prototipo
+--- internal/engine/canonicalize.go	2026-12-28 10:41:34
++++ SCRATCH/proto/internal/engine/canonicalize.go	2026-12-28 11:00:54
+@@ -201,8 +201,9 @@
+ 		// special unit made them identical, and wrong by a factor of 1.8.
+ 		// El texto de la referencia se arma con el coeficiente real sea cual sea
+ 		// el modo: lo que se lee de él decide las unidades y los errores.
+-		unitExpr = referenceOf(u, use)
+-		unitValue = decimal.FromInt(1)
++		var ref decimal.Decimal
++		ref, unitExpr = referenceOf(u, use)
++		unitValue = mode.read(ref)
+ 
+ 		switch ctx {
+ 		case specialStandalone:
+@@ -240,7 +241,7 @@
+ 	}
+ 
+ 	// Parse and canonicalize the unit's value expression.
+-	if unitExpr == "" || unitExpr == "1" {
++	if unitExpr == "1" || unitExpr == "" && !u.IsSpecial {
+ 		// Dimensionless unit.
+ 		return dimensionlessCanonical(prefixVal.Mul(unitValue), sym.Exponent)
+ 	}
+@@ -267,11 +268,14 @@
+ // que da su resultado en una unidad fija escala por ella y no por la referencia
+ // declarada: atan da radianes aunque la definición diga deg. Se elige antes de
+ // armar el texto de la referencia, que crece con su coeficiente.
+-func referenceOf(u *model.Unit, use special.Use) string {
++func referenceOf(u *model.Unit, use special.Use) (decimal.Decimal, string) {
+ 	if native, ok := use.NativeUnit(); ok {
+-		return native
++		return decimal.FromInt(1), native
+ 	}
+-	return u.Value.Function.Reference()
++	if u.Value.Function == nil {
++		return decimal.FromInt(1), ""
++	}
++	return u.Value.Function.Value, u.Value.Function.Unit
+ }
+ 
+ // expandDefinition is the canonical form of the definition expression text of
+--- internal/engine/bound.go	2026-12-28 10:41:34
++++ SCRATCH/proto/internal/engine/bound.go	2026-12-28 11:00:54
+@@ -172,12 +172,13 @@
+ 	var n int64
+ 	if u.IsSpecial {
+ 		// Sin handler, NativeUnit no da ninguna y queda la referencia.
+-		text = referenceOf(u, special.Use{Handler: s.handlers[u.Code]})
+-		n = decimal.FromInt(1).Bits()
++		var ref decimal.Decimal
++		ref, text = referenceOf(u, special.Use{Handler: s.handlers[u.Code]})
++		n = ref.Bits()
+ 	} else {
+ 		text, n = u.Value.Unit, u.Value.Value.Bits()
+ 	}
+-	if text == "" || text == "1" {
++	if text == "1" || text == "" && !u.IsSpecial {
+ 		return n, nil
+ 	}
+ 	t, err := s.parseDefinition(text)
+
+## Notas de la ronda 1 (a)
+### Round 1, check 1 — semantics and hand oracles
+
+All shell commands here use the requested Go environment exported from the review directory before entering either module. Ran `go run .review/probe.go hand` and `(cd .base && go run ../.review/probe.go hand)`. Full output in .review/hand.{base,proto}.
+
+[UCUM §§21–23](https://ucum.org/ucum) gives m = inverse(αx) u, x = f(m/u)/α. Section 23.1 also distinguishes numeric magnitude from the term. For Cel, 1 gives 274.15V K; independently multiplying gives 1370.75, 137.075, 68.5375, 411.225, 274150, −1370.75, 2.7415e32 and 33.845678707733011 K for the tested coefficients. All finite prototype cases matched in both directions within float rounding and exactly as rationals. Base matched the plan's failure table. With V=.5: 1 k[hc] gives (1000+273.15)/2=636.575 K; K/9 gives 5483/360 K. J/[hc] gives 2 J/K and reverses to 1 by this library's affine-difference convention (§22.1 does not define compound differences). With lgTimes2, 20 deci-units gives 0.5×10^(2/2)=5 K. With sqrt, .002 kilo-units gives .5×2²=2 K. With native 100tan, .1 kilo-units gives atan(100/100)=π/4 rad. Reverse float results matched. The nonlinear exact API returned ErrNotRational in both directions.
+
+§5.1 needs a range exception: 1e9999 works forward exactly, float forward errors, and returning the exact result as input fails MaxInputBits (33226 > 16384). This is independent of MaxValueBits. Test the inverse separately with a small representable input.
+
+### Check 2 — official XML
+
+Ran `go run .review/probe.go official` in the prototype and the same source from .base. `cmp .review/official.base .review/official.proto` passed on 11,550 rows: 21 special units × (24 prefixes + unprefixed) × CS/CI × 11 values (including both zero signs, negatives and 1e300). Each row includes Canonical float bits, canonical code and complete error, and forward/reverse Convert bits and complete errors. Illegal prefixes were included. `make sweep` also passed, including the heavy golden, without regeneration.
+
+`go run .review/probe.go boundary` in both modules shows a public change with *only official* units. Six pairs of Ym1000.Ym-1000 followed by Ym633.134217728.Cel give a base bound of 1048578 (rejected) and a prototype bound of 1048576 (canonical result in K.m633). Replacing 134217728 with 268435456 changes the diagnostic from 1048579 to 1048577 even though both reject. Scope the §5 compatibility claim to cases away from bound changes.
+
+### Check 3 — custom references and limits
+
+Ran `go run .review/probe.go edge` in both modules (saved in .review/edge.{base,proto}). Real zero in K still gives zero forward and division by zero in reverse. Negative fractions now preserve both sign and magnitude; -5 already worked. A reference to [half]=.5 K with coefficient .5 gives 68.5375 K instead of zero. Self and mutual cycles still report the same cycle, even with coefficient zero. Both native tangent handlers ignore huge coefficients and declared rad, deg, empty, unknown or self-references, giving π/4 rad at 100 and the same alias-power result.
+
+A *special* reference is outside §21.2's proper-unit premise. The expander ignores an inner scale's mapping: .5 Cel and .5 mCel both yielded 137.075 K for the custom Celsius point at 1. Even B/s was accepted inside a definition in both versions. Document this as existing custom-input behavior; do not interpret it as function composition. The property fixture declared a unit with reference m/[hc]: ValidateInProperty("m/K","reviewquotient") now succeeds with the .5 K proper reference (via [half]), still rejects a true zero divisor.
+
+Malformed references quote the original Unit and move offsets: "bogus" moved from 2 to 0, "K." from 4 to 2. With 1e30 and "bogus" the unknown unit replaces an integer parsing error. A 1024-byte valid annotated K formerly failed MaxCodeLength at 1026 bytes and now works. Parentheses, standalone annotations and Unit="0" retained their semantics. Leading slash now works.
+
+Contrary to "solo puede aceptar más" for custom XML, the alias [alias]=[hc] with V=1e-9999 used to yield 0 for [alias]32. Now its bound is 1063264 and it returns ErrValueTooLarge. A single huge literal, 1 followed by 315654 zeros (`go run .review/probe.go large`), changed from a code-length error to ErrValueTooLarge as intended. Explicit decimal exponents still have a separate ±9999 limit in decimal.FromString.
+
+With `go test -overlay=.review/bounds.proto.json -run '^TestReviewBounds$' -v ./internal/engine` and its .base counterpart, B went 8→4 bits, Cel 10→8, both tangents stayed 8. Only some special bounds drop by two. A deletion-only overlay (`go test -overlay=.review/no-reference.json -run '^$' ./internal/special`) fails to compile at special_test.go:279. Three test callers use that helper, and the prototype retains the method. Update the tests to compare coefficient and unit separately when removing Reference.
+
+### Check 4 — empty or missing Unit
+
+Ran `go run .review/probe.go empty` in both modules; see .review/empty.{base,proto}. With Cel and coefficient .5, omission and Unit="" both changed from a syntax error at expansion to 137.075 in unit 1. Explicit Unit="1" now returns the same number. Ordinary definitions already default to dimensionless; both versions of a native tangent ignore this field. The official XML contains 21 function elements, seven with Unit="1" and none missing or empty.
+
+Recommendation: preserve the expansion error for a missing or empty *effective non-native special reference*. UCUM §23.1 requires a term and Exhibit 1 has no empty production. Silently interpreting an accidentally omitted K as dimensionless loses the measurement dimension. Use explicit Unit="1" for the dimensionless special; accept "/m" independently as reciprocal syntax (§7.3). Preserve the existing native-handler override. This is a recommendation about special-definition semantics; no claim about XML schema validation. Source: https://ucum.org/ucum
+
+Additional check from step 3: `go run .review/probe.go nonlinear` confirmed float forward/inverse for negative fractional and large/small nonzero log and sqrt coefficients, true zero destination errors, and rejection of nonlinear caller terms [hc]/s for log, sqrt and tangent. Tangent retained its native result for all coefficients.
+
+## Notas de la ronda 1 (b)
+Round 1. Compared both engine files with diff -u, read plan 026, and searched Reference()/referenceOf/coefficient. The prototype retains model.Function.Reference. Removing it as planned breaks internal/special/special_test.go:279 (Cel, pH and bel fixtures). canonicalize.go:202 and :267–270 still describe assembling text. Historical plan 024:248 and plan 025:115,139,153,291–305,374 describe the old behavior.
+.base 436 []
+. 436 [('K384', 'internal/engine/canonicalize.go', 0), ('K392', 'internal/engine/bound.go', 0), ('K392/public', 'internal/engine/bound.go', 0), ('K395', 'internal/engine/canonicalize.go', 0), ('K400', 'internal/engine/bound.go', 0)]
+Anchor command: python3 -B .gotmp/anchors.py (runpy, str.count, sequential edits per entry). K327 and K382 still match as substrings after the comma. Check resulting mutations too. rg '<function' internal/essence/ucum-essence.xml confirms 21 entries, all 1,2,5,10. RatBits counts reduced numerator plus denominator, and Decimal.String uses FloatString(10), so old estimates can undercount precise fractions. README:262 and public bound docs should clarify which numeric value/unit counts for a special; package special/Handler/ForFunction docs overstate "every" XML multiplier given native units. unitsonly_test.go:44 still explicitly equates 0.5.K to zero. java oracle uses a separate rational parser and hardcodes kelvin for temperatures; it exercises official XML.
+Base matrix command: (cd .base && go test -p 1 -overlay ../.gotmp/base.json -count=1 -run '^TestReviewMatrix$' -v ./internal/engine). Raw results .gotmp/base-matrix.log. 5, 1e3, -5, 0 already meet their individual contracts. 1.5 round-trips through the wrong factor. Decimal directed numeric expectations, prefixed, compound, delta, log/sqrt, property all distinguish the base. 1e9999 reverse exact input already exceeds MaxInputBits.
+Prototype TestReviewMatrix (.gotmp/proto-matrix.log): directed ordinary cases pass; 0.5 returns 137.075 K and inverse float returns 0.9999999999999772, so use tolerance. 1e9999 forward rational correct, float out of range; inverse exact rejects 33226 input bits. Canonical/CanonicalRat only go forward. Empty, 1 and /m work (137.075 1, 137.075 1 and 137.075 m-1); include explicit cases. Standalone prefix gives 636.575 K, J/[hc] gives 2000 K-1.g.m2.s-2, compound reference gives 15.230555555555556 K. Positive inputs on sqrt and lgTimes2 work. ValidateInProperty("m/[hc]","probe property") and ("m/K","probe property") pass with a unique matching derived definition.
+Base TestReviewMeta and TestReviewBounds (.gotmp/base-meta.log): both tangent handlers give identical rad results and reverse conversions across all three references in CS/CI. Each other function in the probe fails the relation in both vocabularies. 1e-9999 K on [hc] has bound 10 and [wrap]32 expands. Official-shaped native and lg(1 1) bounds both 8.
+Prototype same command (.gotmp/proto-meta.log): all 15 distinct official names × two vocabularies satisfy the relation for forward Canonical and reverse Convert from their actual output unit. Tangents ignore both fields entirely; use rad expected as an independent invariant, and a declared rad case for K395. Other non-rational handlers do not implement rational round trips. Cel bound 8, native 8, lg(1 1) 4. [hc]=Cel(1e-9999 K), [wrap]=[hc], [wrap]32 now rejected at 1,063,264 bits > 1,048,576. Disproves §3 "solo puede aceptar más". Positive 1e9999 also crosses via this wrapper; assert errors.Is rather than any failure. XML exponent 10000 would fail at load instead.
+Base BenchmarkReview, 300 iterations × 3, warmed, Go 1.27.2 M4 Pro (.gotmp/base-bench.log). Allocs/B per call: Cel→K 77/1824, dB→1 60/1360, [pH]→mol/l 128/3528, ValidateInProperty(m.Cel/m,temperature) 55/1400. Construction excluded, errors checked.
+Prototype same benchmark (.gotmp/proto-bench.log): 73/1800, 54/1240, 124/3504, 51/1376 respectively, identical across three repetitions. No allocation regression in these calls.
+New mutation controls: python3 -B .gotmp/mutants.py generated go test -overlay variants. Unmutated TestReviewKills passes. This test uses directed exact output, a public property check, a direct check of the unitsOnly coefficient, a native rad invariant and the wrapper bound error.
+TestReviewKills ignore mutant
+--- FAIL: TestReviewKills (0.01s)
+    review_026_test.go:40: directed 0.5: {5483/20 K} <nil>
+    review_026_test.go:44: bound: <nil>
+FAIL
+FAIL	github.com/gofhir/ucum/v4/internal/engine	0.330s
+FAIL
+TestReviewKills mutant round exit 1
+    review_026_test.go:40: directed 0.5: {5483/20 K} <nil>
+    review_026_test.go:44: bound: <nil>
+TestReviewKills mutant native exit 1
+    review_026_test.go:43: native: {0.004999833343332619 rad} <nil>
+TestReviewKills mutant bound exit 1
+    review_026_test.go:44: bound: invalid UCUM code "[wrap]32": 1 [wrap]32: value is out of the range of float64; the exact API (NewExact) gives it as a *big.Rat
+TestReviewKills mutant read exit 1
+    review_026_test.go:42: unitsOnly must return 1: &{0.5000000000 [{0x29e12f2352c0 1}]} <nil>
+K327 go test -overlay .gotmp/K327.json -run ^TestBoundHandComputed$ ./internal/engine exit 1
+# github.com/gofhir/ucum/v4/internal/engine [github.com/gofhir/ucum/v4/internal/engine.test]
+./.gotmp/K327_bound.go:176:18: assignment mismatch: 3 variables but 2 values
+FAIL	github.com/gofhir/ucum/v4/internal/engine [build failed]
+FAIL
+control382 go test -overlay .gotmp/control382.json -run ^TestUnitsOnly ./internal/engine exit 0
+ok  	github.com/gofhir/ucum/v4/internal/engine	0.412s
+K382 go test -overlay .gotmp/K382.json -run ^TestUnitsOnly ./internal/engine exit 0
+ok  	github.com/gofhir/ucum/v4/internal/engine	0.406s
+remove go test -overlay .gotmp/remove.json -run ^Test(CelsiusCodeAndReference|PHCodeAndReference|SpecialReferencesComeFromDefinitions)$ ./internal/special exit 1
+# github.com/gofhir/ucum/v4/internal/special [github.com/gofhir/ucum/v4/internal/special.test]
+internal/special/special_test.go:279:26: u.Value.Function.Reference undefined (type *model.Function has no field or method Reference)
+FAIL	github.com/gofhir/ucum/v4/internal/special [build failed]
+FAIL
+BenchmarkReviewColdProperty-12    	      30	     43161 ns/op	   13725 B/op	     465 allocs/op
+BenchmarkReviewColdProperty-12    	      30	     33620 ns/op	   13689 B/op	     465 allocs/op
+BenchmarkReviewColdProperty-12    	      30	     49246 ns/op	   13720 B/op	     465 allocs/op
+BenchmarkReviewColdProperty-12    	      30	     24122 ns/op	   10642 B/op	     337 allocs/op
+BenchmarkReviewColdProperty-12    	      30	     33035 ns/op	   10532 B/op	     337 allocs/op
+BenchmarkReviewColdProperty-12    	      30	     29669 ns/op	   10580 B/op	     337 allocs/op
+--- FAIL: TestBoundHandComputed (0.00s)
+    bound_test.go:93: bound("Cel") = 8, want 10 (special: the size of 1 (2) plus its reference 1.K: factor 1 (2) + K (4) = 8, plus the empty prefix 2)
+    bound_test.go:93: bound("kCel") = 17, want 19 (the atom is the same (8), the prefix adds 11 and not 2)
+--- FAIL: TestUnitsOnlyExpansionMatchesFull (0.04s)
+    --- FAIL: TestUnitsOnlyExpansionMatchesFull/custom=true,insensitive=false (0.01s)
+        unitsonly_test.go:135: [preparse] does not fail
+    --- FAIL: TestUnitsOnlyExpansionMatchesFull/custom=true,insensitive=true (0.01s)
+        unitsonly_test.go:135: [preparse] does not fail
+FAIL
+FAIL	github.com/gofhir/ucum/v4/internal/engine	0.360s
+FAIL
+ok  	github.com/gofhir/ucum/v4/internal/engine	0.333s
+Cold ValidateInProperty("m.Cel/m","temperature"), fresh official service per call, setup excluded: base 465, prototype 337 allocs/op (30x × 3; logs above in that order). Old TestBoundHandComputed/TestUnitsOnlyExpansionMatchesFull both pass base, fail prototype exactly as listed. With [preparse] updated to divide by a genuine zero, the units-only/full oracle passes. K382 then survives; it prepends a neutral textual 1 without overwriting the real coefficient. A special zero divisor should stay covered when replacing the [preparse] fixture. For the five new mutants: numeric 0.5 kills ignore and round, native radians kill applying the coefficient, the coefficient-amplified over-limit code kills undercount, unitsOnly=1 kills bypassing mode.read. The public property test alone survived bypass: zero/nonzero status and dimensions are unchanged.
+Documentation and evidence: rg plus direct reads of README.md:262,404,406; errors.go:151ff.; ucum.go; internal/ucumerr; internal/model, engine, essence, special; plans 024/025. No explicit public README/godoc statement found requiring a concatenated UCUM string. README's strict grammar is still correct. Distinguish historical descriptions from current behavior. functions-map godoc in special.go:334 also overgeneralizes XML use. special.go:290 describes all references as powers of ten (not true for arbitrary custom coefficients). BuildHandlers at special.go:392 rejects a missing function, so 026's prototype nil fallback is unnecessary for services created through New.
+External standard checked at https://ucum.org/ucum (§8, §21–23). §23 clauses 1–2 explicitly separate the floating-point number from the unit term in special-expression grammar. This is stronger evidence for the representation than §8 alone. Java fixture xml-atom:00057 and xml-special:00000–4 records official Cel failures; rg across scripts/tools/evidence found no reproduction of the custom-Java or NLM magnitude experiments or gofhir/server dependency in 026. Supply versioned commands/inputs/outputs. The ordinary Java values harness edits [mi_i] and the NLM experiment as described edits an in-memory magnitude. Neither runs a custom function coefficient from XML.
+Updated existing oracle, with mode.read bypassed
+--- FAIL: TestUnitsOnlyExpansionMatchesFull (0.04s)
+    --- FAIL: TestUnitsOnlyExpansionMatchesFull/custom=false,insensitive=false (0.01s)
+        unitsonly_test.go:106: [degF]: units only has the value 5, want 1
+        unitsonly_test.go:106: [degRe]: units only has the value 5, want 1
+        unitsonly_test.go:106: B[SPL]: units only has the value 2, want 1
+        unitsonly_test.go:106: B[10.nV]: units only has the value 10, want 1
+    --- FAIL: TestUnitsOnlyExpansionMatchesFull/custom=false,insensitive=true (0.01s)
+        unitsonly_test.go:106: [degF]: units only has the value 5, want 1
+        unitsonly_test.go:106: [degRe]: units only has the value 5, want 1
+        unitsonly_test.go:106: B[SPL]: units only has the value 2, want 1
+        unitsonly_test.go:106: B[10.nV]: units only has the value 10, want 1
+    --- FAIL: TestUnitsOnlyExpansionMatchesFull/custom=true,insensitive=false (0.01s)
+base TestReviewOfficialBoundary
+    review_026_test.go:49: official: 1048578 <nil>; Canonical(0)={0 } invalid UCUM code "Ym1000/Ym1000.Ym1000/Ym1000.Ym1000/Ym1000.Ym1000/Ym1000.Ym1000/Ym1000.Ym1000/Ym1000.Ym633.134217728.Cel": value is too large: the bound on its size is 1048578 bits and the most is 1048576
+ok  	github.com/gofhir/ucum/v4/internal/engine	0.320s
+proto TestReviewOfficialBoundary
+    review_026_test.go:49: official: 1048576 <nil>; Canonical(0)={0 K.m633} <nil>
+ok  	github.com/gofhir/ucum/v4/internal/engine	0.306s
+=== RUN   TestReviewOtherEdges
+    review_026_test.go:52: Cel {0 K} <nil> inverse cannot convert "K" to "[hc]": division by zero in unit expression rat <nil>
+    review_026_test.go:52: 100tan {0.009999666686665238 rad} <nil> inverse <nil> rat ucum: "[hc]": unit conversion is not rational: no exact rational result exists
+    review_026_test.go:52: lgTimes2 {0 K} <nil> inverse cannot convert "K" to "[hc]": division by zero in unit expression rat ucum: "[hc]": unit conversion is not rational: no exact rational result exists
+    review_026_test.go:52: sqrt {0 K} <nil> inverse cannot convert "K" to "[hc]": division by zero in unit expression rat ucum: "[hc]": unit conversion is not rational: no exact rational result exists
+    review_026_test.go:53: small reverse exact true
+    review_026_test.go:53: huge float forward cannot convert "[hc]" to "K": 1 [hc]: value is out of the range of float64; the exact API (NewExact) gives it as a *big.Rat
+--- PASS: TestReviewOtherEdges (0.01s)
+PASS
+ok  	github.com/gofhir/ucum/v4/internal/engine	0.327s
+ok  	github.com/gofhir/ucum/v4/internal/engine	0.302s
+=== RUN   TestMultiplyDivideConvertMatchV460
+    v460_digest_test.go:152: 150000 pairs: 126005 products and 68419 conversions without error, 75271 of 75271 comparable
+--- PASS: TestMultiplyDivideConvertMatchV460 (1.84s)
+PASS
+ok  	github.com/gofhir/ucum/v4	2.154s
+
+Reproduction from pl026b (all runs serial; no product sources modified):
+    mkdir -p .gotmp
+    export GOCACHE="$PWD/.gocache" GOTMPDIR="$PWD/.gotmp" GOENV=off GOTELEMETRY=off
+    go test -p 1 -overlay .gotmp/proto.json -count=1 -run '^TestReview' -v ./internal/engine
+    (cd .base && go test -p 1 -overlay ../.gotmp/base.json -count=1 -run '^TestReview(Matrix|Meta|Bounds|OfficialBoundary|OtherEdges)$' -v ./internal/engine)
+    go test -p 1 -overlay .gotmp/proto.json -run '^$' -bench '^BenchmarkReview$' -benchtime=300x -count=3 -benchmem ./internal/engine
+    (cd .base && go test -p 1 -overlay ../.gotmp/base.json -run '^$' -bench '^BenchmarkReview$' -benchtime=300x -count=3 -benchmem ./internal/engine)
+Cold property uses -bench '^BenchmarkReviewColdProperty$' -benchtime=30x with the same options. Raw observations (including intentionally passing and failing controls) are in .gotmp. Mutant commands substitute .gotmp/<name>.json and -run '^TestReviewKills$'. TestReviewMatrix/Meta/Bounds print observations; TestReviewKills asserts the independent expectations.
+§7/§5: confirmed the two named outdated engine tests, three official special checks, and the v4.6.0 digest (150000 pairs) on prototype. Full sweep, check, all mutation executions, and every package in §7 were outside these targeted runs. The unchanged digest does not imply identical acceptance of all official expressions: TestReviewOfficialBoundary demonstrates a new acceptance using only official symbols. Go API docs and README describe the generic bound; internal/ucumerr/errors.go:105–111 is another place to clarify which reference supplies the special contribution. Both tangents ignore even zero; their inverse target is radians. For 1e9999 assert float range errors, forward exact value and small-input reverse conversion separately (1 K → 10^-9999 - 273.15); feeding the huge forward result back exceeds MaxInputBits. Base and prototype test-only files remain untouched via overlays.
+Evidence limitations: the attempted GitHub lookup for gofhir/server's root go.mod returned 404; this does not disprove the dependency. The attempted NLM package-file lookup was inaccessible. No local replay recipe found for custom comparisons. Historical plans and transcripts describe specific released versions and should keep that context.

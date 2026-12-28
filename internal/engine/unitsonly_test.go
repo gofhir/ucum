@@ -36,14 +36,15 @@ func brokenXML(t *testing.T) string {
 		{"[wide]", "m1000/m993", "1"}, {"[wide]199", "s", "1"}, {"[over]", "[wide]199", "1"},
 		// «m.B[W]» vale dentro de una definición y es error como entrada.
 		{"[context]", "m.B[W]", "1"}, {"m.B[W]", "s", "1"},
-		{"[unknown]", "[absent]", "1"}, {"[preparse]", "m/Cel", "1"}, {"[shared]", "21.m", "1"},
+		{"[unknown]", "[absent]", "1"}, {"[preparse]", "m/[degRe]", "1"}, {"[shared]", "21.m", "1"},
 	} {
 		extra += probeUnit(u[0], u[1], u[2])
 	}
 	xml := boundXML(t, extra)
-	// Cel pasa a valer 0.5.K, que UCUM lee como 0·5·K, y %[slope] lleva un
-	// coeficiente y una unidad declarada que su unidad nativa no usa.
+	// Cel pasa a valer 0.5 K, [degRe] 0, y %[slope] lleva un coeficiente y una
+	// unidad declarada que su unidad nativa no usa.
 	xml = strings.Replace(xml, `name="Cel" value="1"`, `name="Cel" value="0.5"`, 1)
+	xml = strings.Replace(xml, `name="degRe" value="5"`, `name="degRe" value="0"`, 1)
 	return strings.Replace(xml, `name="100tan" value="1" Unit="deg"`, `name="100tan" value="7.5" Unit="[absent]"`, 1)
 }
 
@@ -125,17 +126,18 @@ func TestUnitsOnlyExpansionMatchesFull(t *testing.T) {
 				for code, target := range map[string]error{
 					"[over]": ucumerr.ErrValueTooLarge, "[zeroDiv]": ucumerr.ErrDivisionByZero,
 					"[zeroNeg]": ucumerr.ErrDivisionByZero, "m/0": ucumerr.ErrDivisionByZero,
+					"[preparse]": ucumerr.ErrDivisionByZero,
 				} {
 					if !errors.Is(failed[code], target) {
 						t.Errorf("%s: %v, want %v", code, failed[code], target)
 					}
 				}
-				for _, code := range []string{"[cyca]", "m.B[W]", "[unknown]", "[preparse]"} {
+				for _, code := range []string{"[cyca]", "m.B[W]", "[unknown]"} {
 					if failed[code] == nil {
 						t.Errorf("%s does not fail", code)
 					}
 				}
-				for _, code := range []string{"[zero]", "[context]", "[wide]199", "%[slope]", "Cel"} {
+				for _, code := range []string{"[zero]", "[context]", "[wide]199", "%[slope]", "Cel", "[degRe]"} {
 					if failed[code] != nil {
 						t.Errorf("%s: %v", code, failed[code])
 					}

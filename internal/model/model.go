@@ -74,16 +74,6 @@ type Function struct {
 	Unit  string
 }
 
-// Reference returns the reference quantity as a UCUM expression, combining the
-// multiplier with the unit: "5.K/9" for degF, "2.10*-5.Pa" for B[SPL]. This is
-// what a special unit's value scales by.
-func (f *Function) Reference() string {
-	if f == nil {
-		return ""
-	}
-	return f.Value.String() + "." + f.Unit
-}
-
 // Prefix represents an SI prefix (kilo, milli, etc.).
 type Prefix struct {
 	Code   string
