@@ -1,5 +1,12 @@
 # Changelog
 
+## [4.6.1](https://github.com/gofhir/ucum/compare/v4.6.0...v4.6.1) (2026-12-28)
+
+
+### Performance Improvements
+
+* round large quotients without reducing them ([2ac709b](https://github.com/gofhir/ucum/commit/2ac709b3d40ef70de59d1b5af2ff4c94857a49e4))
+
 ## [4.6.0](https://github.com/gofhir/ucum/compare/v4.5.4...v4.6.0) (2026-12-27)
 
 
