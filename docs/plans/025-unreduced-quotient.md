@@ -1,6 +1,7 @@
 # 025 — No reducir lo que solo se redondea
 
-**Estado:** plan implementado y revisado (2026-12-27); plan aprobado por el usuario tras tres rondas (§8). Sin commit.
+**Estado:** plan implementado y revisado (2026-12-27); plan aprobado por el usuario tras tres rondas (§8). Integrado
+el 2026-12-28 (#124) y publicado en v4.6.1 (#125).
 
 ## 1. Problema
 
