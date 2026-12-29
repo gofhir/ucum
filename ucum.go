@@ -25,6 +25,9 @@ type Service interface {
 	// IsComparable is bounded alone. It rejects some codes that would reduce to
 	// a small value, such as "'1000/'1000.'1000".
 	Validate(code string) error
+	// ValidateInProperty reports whether code measures property. A compound code
+	// is judged against the units that declare the property, leaving out any
+	// whose definition cannot be expanded.
 	ValidateInProperty(code, property string) error
 	Canonical(value float64, code string) (Pair, error)
 	Convert(value float64, from, to string) (float64, error)
@@ -222,6 +225,13 @@ func New() (Service, error) {
 // ValidationError) for a [pi] above MaxValueBits. A
 // definition whose bound is above it, which a deep chain of definitions that
 // cancel can reach, fails when it is expanded; see MaxValueBits.
+//
+// In a definition a special unit is a difference, as in an algebraic term: a
+// unit defined as 3 mCel is 0.003 K, and one defined with a non-linear scale
+// (3 dB) or with an exponent other than 1 on a special unit (Cel2) fails when it
+// is expanded. The same holds for the reference quantity of a special unit whose
+// function uses it; the tangents give radians and do not. The definition of an
+// arbitrary unit is not expanded.
 func NewFromReader(r io.Reader) (Service, error) {
 	return engine.New(r, false)
 }

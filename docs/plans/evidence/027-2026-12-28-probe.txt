@@ -1,0 +1,210 @@
+# Sondas del plan 027 (2026-12-28). XML oficial más las unidades de gen.py; 'def' es la definición, 'written' el mismo texto como código
+
+import re,sys,json
+x=open(sys.argv[1],encoding='utf-8').read()
+rows=[("1","Cel"),("3","mCel"),("3","Cel"),("3","mCel/s"),("1","J/Cel"),("1","Cel2"),("1","Cel-1"),("1","[degF]"),("2","m[degF]"),
+("1","B"),("3","dB"),("3","m.B"),("1","[pH]"),("1","B[V]/s"),("1","(mCel)"),("5","m[p'diop]"),("1","bit_s")]
+u=""; m=[]
+for i,(v,e) in enumerate(rows):
+    c="[zz%d]"%i; m.append([c,v,e])
+    u+='<unit Code="%s" CODE="%s" isMetric="no" class="misc"><name>z%d</name><printSymbol>z%d</printSymbol><property>zz</property><value Unit="%s" UNIT="%s" value="%s">%s</value></unit>\n'%(c,c.upper(),i,i,e,e.upper(),v,v)
+k=x.rindex('</root>'); open('xml/all.xml','w').write(x[:k]+u+x[k:]); json.dump(m,open('xml/rows.json','w'))
+
+## old (v4.6.2 / v4.6.2 con specialAsDelta en expandDefinition)
+1   Cel          def: 1 K                                                          | written 1.(Cel): 1 K
+3   mCel         def: 3 K                                                          | written 3.(mCel): 0.003 K
+3   Cel          def: 3 K                                                          | written 3.(Cel): 3 K
+3   mCel/s       def: 3 K.s-1                                                      | written 3.(mCel/s): 0.003 K.s-1
+1   J/Cel        def: 1000 K-1.g.m2.s-2                                            | written 1.(J/Cel): 1000 K-1.g.m2.s-2
+1   Cel2         def: 1 K2                                                         | written 1.(Cel2): ERR invalid UCUM code "1.(Cel2)": special unit "Cel" cannot carry an exponent (2): it denotes a point on its own s
+1   Cel-1        def: 1 K-1                                                        | written 1.(Cel-1): ERR invalid UCUM code "1.(Cel-1)": special unit "Cel" cannot carry an exponent (-1): it denotes a point on its own
+1   [degF]       def: 0.5555555555555556 K                                         | written 1.([degF]): 0.5555555555555556 K
+2   m[degF]      def: ERR invalid UCUM code "[zz8]" at position 1: expand unit "[zz8]": parse "m[degF]": unexpected token "[degF]" at en | written 2.(m[degF]): ERR invalid UCUM code "2.(m[degF])" at position 4: parse "2.(m[degF])": expected ')' but got symbol
+1   B            def: 1 1                                                          | written 1.(B): ERR invalid UCUM code "1.(B)": special unit "B" is not on a linear scale, so it cannot appear in an algebraic expr
+3   dB           def: 3 1                                                          | written 3.(dB): ERR invalid UCUM code "3.(dB)": special unit "B" is not on a linear scale, so it cannot appear in an algebraic exp
+3   m.B          def: 3 m                                                          | written 3.(m.B): ERR invalid UCUM code "3.(m.B)": special unit "B" is not on a linear scale, so it cannot appear in an algebraic ex
+1   [pH]         def: 6.02214076e+26 m-3                                           | written 1.([pH]): ERR invalid UCUM code "1.([pH])": special unit "[pH]" is not on a linear scale, so it cannot appear in an algebrai
+1   B[V]/s       def: 1000 C-1.g.m2.s-3                                            | written 1.(B[V]/s): ERR invalid UCUM code "1.(B[V]/s)": special unit "B[V]" is not on a linear scale, so it cannot appear in an algebr
+1   (mCel)       def: 1 K                                                          | written 1.((mCel)): 0.001 K
+5   m[p'diop]    def: ERR invalid UCUM code "[zz15]" at position 1: expand unit "[zz15]": parse "m[p'diop]": unexpected token "[p'diop]" | written 5.(m[p'diop]): ERR invalid UCUM code "5.(m[p'diop])" at position 4: parse "5.(m[p'diop])": expected ')' but got symbol
+1   bit_s        def: 1 1                                                          | written 1.(bit_s): ERR invalid UCUM code "1.(bit_s)": special unit "bit_s" is not on a linear scale, so it cannot appear in an algebr
+## proto (v4.6.2 / v4.6.2 con specialAsDelta en expandDefinition)
+1   Cel          def: 1 K                                                          | written 1.(Cel): 1 K
+3   mCel         def: 0.003 K                                                      | written 3.(mCel): 0.003 K
+3   Cel          def: 3 K                                                          | written 3.(Cel): 3 K
+3   mCel/s       def: 0.003 K.s-1                                                  | written 3.(mCel/s): 0.003 K.s-1
+1   J/Cel        def: 1000 K-1.g.m2.s-2                                            | written 1.(J/Cel): 1000 K-1.g.m2.s-2
+1   Cel2         def: ERR invalid UCUM code "[zz5]": expand unit "[zz5]": special unit "Cel" cannot carry an exponent (2): it denotes a  | written 1.(Cel2): ERR invalid UCUM code "1.(Cel2)": special unit "Cel" cannot carry an exponent (2): it denotes a point on its own s
+1   Cel-1        def: ERR invalid UCUM code "[zz6]": expand unit "[zz6]": special unit "Cel" cannot carry an exponent (-1): it denotes a | written 1.(Cel-1): ERR invalid UCUM code "1.(Cel-1)": special unit "Cel" cannot carry an exponent (-1): it denotes a point on its own
+1   [degF]       def: 0.5555555555555556 K                                         | written 1.([degF]): 0.5555555555555556 K
+2   m[degF]      def: ERR invalid UCUM code "[zz8]" at position 1: expand unit "[zz8]": parse "m[degF]": unexpected token "[degF]" at en | written 2.(m[degF]): ERR invalid UCUM code "2.(m[degF])" at position 4: parse "2.(m[degF])": expected ')' but got symbol
+1   B            def: ERR invalid UCUM code "[zz9]": expand unit "[zz9]": special unit "B" is not on a linear scale, so it cannot appear | written 1.(B): ERR invalid UCUM code "1.(B)": special unit "B" is not on a linear scale, so it cannot appear in an algebraic expr
+3   dB           def: ERR invalid UCUM code "[zz10]": expand unit "[zz10]": special unit "B" is not on a linear scale, so it cannot appe | written 3.(dB): ERR invalid UCUM code "3.(dB)": special unit "B" is not on a linear scale, so it cannot appear in an algebraic exp
+3   m.B          def: ERR invalid UCUM code "[zz11]": expand unit "[zz11]": special unit "B" is not on a linear scale, so it cannot appe | written 3.(m.B): ERR invalid UCUM code "3.(m.B)": special unit "B" is not on a linear scale, so it cannot appear in an algebraic ex
+1   [pH]         def: ERR invalid UCUM code "[zz12]": expand unit "[zz12]": special unit "[pH]" is not on a linear scale, so it cannot a | written 1.([pH]): ERR invalid UCUM code "1.([pH])": special unit "[pH]" is not on a linear scale, so it cannot appear in an algebrai
+1   B[V]/s       def: ERR invalid UCUM code "[zz13]": expand unit "[zz13]": special unit "B[V]" is not on a linear scale, so it cannot a | written 1.(B[V]/s): ERR invalid UCUM code "1.(B[V]/s)": special unit "B[V]" is not on a linear scale, so it cannot appear in an algebr
+1   (mCel)       def: 0.001 K                                                      | written 1.((mCel)): 0.001 K
+5   m[p'diop]    def: ERR invalid UCUM code "[zz15]" at position 1: expand unit "[zz15]": parse "m[p'diop]": unexpected token "[p'diop]" | written 5.(m[p'diop]): ERR invalid UCUM code "5.(m[p'diop])" at position 4: parse "5.(m[p'diop])": expected ')' but got symbol
+1   bit_s        def: ERR invalid UCUM code "[zz16]": expand unit "[zz16]": special unit "bit_s" is not on a linear scale, so it cannot  | written 1.(bit_s): ERR invalid UCUM code "1.(bit_s)": special unit "bit_s" is not on a linear scale, so it cannot appear in an algebr
+## bordes: old
+def: [a] 822.45 K <nil>
+def: m[a] 819.453 K <nil>
+def: [b] 822.45 K.s-1 <nil>
+def: [c] 10 K <nil>
+def: [d] 10000 C-1.g.m2.s-2 <nil>
+def: [e] 274.15 1 <nil>
+def: [f] 3 1 <nil>
+def: [g] 3 K <nil>
+def: k[g] 3000 K <nil>
+def: [h] 6 K <nil>
+def: [k] 0.006 1 <nil>
+def: [l] 2 1 <nil>
+def: [m] 2 K2 <nil>
+def: prop [m/m ff] <nil>
+def: prop [[f] ff] <nil>
+def: prop [K.s/s gg] <nil>
+def: prop [[g] gg] <nil>
+def: Validate [f] <nil>
+## bordes: proto
+def: [a] 0.82245 K <nil>
+def: m[a] 0.819453 K <nil>
+def: [b] 0.82245 K.s-1 <nil>
+def: [c] 0.01 K <nil>
+def: [d] 0  invalid UCUM code "[d]": expand unit "[d]": special unit "B[V]" is not on a linear scale, so it cannot appear in an algebraic expr
+def: [e] 0  invalid UCUM code "[e]": expand unit "[e]": special unit "B" is not on a linear scale, so it cannot appear in an algebraic expr.Te
+def: [f] 0  invalid UCUM code "[f]": expand unit "[f]": special unit "B" is not on a linear scale, so it cannot appear in an algebraic expr.Te
+def: [g] 0.003 K <nil>
+def: k[g] 3 K <nil>
+def: [h] 0.006 K <nil>
+def: [k] 6e-06 1 <nil>
+def: [l] 0  invalid UCUM code "[l]": expand unit "[l]": special unit "Cel" cannot carry an exponent (0): it denotes a point on its own scale
+def: [m] 2e-06 K2 <nil>
+def: prop [m/m ff] invalid UCUM code "m/m": unit "m/m" does not measure "ff" (its canonical form is 1)
+def: prop [[f] ff] invalid UCUM code "[f]": expand unit "[f]": special unit "B" is not on a linear scale, so it cannot appear in an algebraic expr.Term
+def: prop [K.s/s gg] <nil>
+def: prop [[g] gg] <nil>
+def: Validate [f] <nil>
+package ucum_test
+import ("testing";"os";"strings";"fmt";"github.com/gofhir/ucum/v4")
+func TestP027(t *testing.T){
+ b,_:=os.ReadFile("internal/essence/ucum-essence.xml"); x:=string(b)
+ sp:=func(c,f,v,u string)string{return fmt.Sprintf(`<unit Code=%q CODE=%q isMetric="yes" isSpecial="yes"><name>x</name><property>zz</property><value Unit="x(1 1)" UNIT="X(1 1)"><function name=%q value=%q Unit=%q/></value></unit>`,c,strings.ToUpper(c),f,v,u)}
+ un:=func(c,p,v,u string)string{return fmt.Sprintf(`<unit Code=%q CODE=%q isMetric="yes"><name>x</name><property>%s</property><value Unit=%q UNIT=%q value=%q/></unit>`,c,strings.ToUpper(c),p,u,strings.ToUpper(u),v)}
+ add:=sp("[a]","Cel","3","mCel")+sp("[b]","Cel","3","mCel/s")+sp("[c]","lg","1","mCel")+sp("[d]","lg","1","dB[V]")+sp("[e]","Cel","1","B")+un("[f]","ff","3","dB")+un("[g]","gg","3","mCel")+un("[h]","gg","2","[g]")+un("[k]","gg","2","m[g]/Cel")+un("[l]","gg","2","Cel0")+un("[m]","gg","2","mCel.mCel")
+ k:=strings.LastIndex(x,"</root>")
+ s,err:=ucum.NewFromReader(strings.NewReader(x[:k]+add+x[k:])); if err!=nil{t.Fatal(err)}
+ for _,c:=range []string{"[a]","m[a]","[b]","[c]","[d]","[e]","[f]","[g]","k[g]","[h]","[k]","[l]","[m]"}{p,e:=s.Canonical(1,c); m:=fmt.Sprint(e); if len(m)>130{m=m[:130]}; fmt.Println("def:",c,p.Value,p.Code,m)}
+ for _,q:=range [][2]string{{"m/m","ff"},{"[f]","ff"},{"K.s/s","gg"},{"[g]","gg"}}{fmt.Println("def: prop",q,s.ValidateInProperty(q[0],q[1]))}
+ fmt.Println("def: Validate [f]",s.Validate("[f]"))
+}
+## ucum-lhc 8.0.1 (node lhc.js package rows.json)
+const P=process.argv[2]+'/source-cjs/';
+require(P+'ucumLhcUtils.js').UcumLhcUtils.getInstance();
+const X=require(P+'unitString.js').UnitString.getInstance();
+for (const [c,v,e] of require(process.argv[3])) { let r;
+ try { const [u,s,m]=X.parseString(e,'validate',false); r=u? (u.magnitude_*parseFloat(v))+' dim='+(u.dim_&&u.dim_.dimVec_)+' cnv='+u.cnv_+' cnvPfx='+u.cnvPfx_ : 'null '+m; } catch(x){ r='THROW '+x.message; }
+ console.log('lhc',v,e,'->',String(r).slice(0,220)); }
+lhc 1 Cel -> 1 dim=0,0,0,0,1,0,0 cnv=Cel cnvPfx=1
+lhc 3 mCel -> 3 dim=0,0,0,0,1,0,0 cnv=Cel cnvPfx=0.001
+lhc 3 Cel -> 3 dim=0,0,0,0,1,0,0 cnv=Cel cnvPfx=1
+lhc 3 mCel/s -> null Attempt to divide non-ratio unit millidegree Celsius
+lhc 1 J/Cel -> null Attempt to divide by non-ratio unit degree Celsius
+lhc 1 Cel2 -> null Special units like degree Celsius cannot be raised to a power.
+lhc 1 Cel-1 -> null Special units like degree Celsius cannot be raised to a power.
+lhc 1 [degF] -> 0.5555555555555556 dim=0,0,0,0,1,0,0 cnv=degF cnvPfx=1
+lhc 2 m[degF] -> 1.1111111111111112 dim=0,0,0,0,1,0,0 cnv=degF cnvPfx=0.001
+lhc 1 B -> 1 dim=0,0,0,0,0,0,0 cnv=lg cnvPfx=1
+lhc 3 dB -> 3 dim=0,0,0,0,0,0,0 cnv=lg cnvPfx=0.1
+lhc 3 m.B -> null Attempt to multiply non-ratio unit bel
+lhc 1 [pH] -> 6.0221366999999994e+26 dim=-3,0,0,0,0,0,0 cnv=pH cnvPfx=1
+lhc 1 B[V]/s -> null Attempt to divide non-ratio unit bel volt
+lhc 1 (mCel) -> 1 dim=0,0,0,0,1,0,0 cnv=Cel cnvPfx=0.001
+lhc 5 m[p'diop] -> 5 dim=0,0,0,1,0,0,0 cnv=tanTimes100 cnvPfx=0.001
+lhc 1 bit_s -> 1 dim=0,0,0,0,0,0,0 cnv=ld cnvPfx=1
+## Ucum-java 1.0.10
+import org.fhir.ucum.*; import java.nio.file.*; import java.util.regex.*;
+public class G { public static void main(String[] a) throws Exception {
+ UcumEssenceService s=new UcumEssenceService(a[0]);
+ Matcher m=Pattern.compile("\\[\"([^\"]+)\", \"([^\"]+)\", \"([^\"]+)\"\\]").matcher(Files.readString(Path.of(a[1])));
+ while(m.find()){ String r; try{ Pair q=s.getCanonicalForm(new Pair(new Decimal("1"),m.group(1))); r=q.getValue().asDecimal()+" "+q.getCode(); }catch(Throwable t){ r="EXC "+t; }
+ System.out.println("java "+m.group(2)+" "+m.group(3)+" -> "+r);} } }
+java 1 Cel -> EXC org.fhir.ucum.UcumException: Not handled yet (special unit with offset from 0 at intersect)
+java 3 mCel -> EXC org.fhir.ucum.UcumException: Not handled yet (special unit with offset from 0 at intersect)
+java 3 Cel -> EXC org.fhir.ucum.UcumException: Not handled yet (special unit with offset from 0 at intersect)
+java 3 mCel/s -> EXC org.fhir.ucum.UcumException: Not handled yet (special unit with offset from 0 at intersect)
+java 1 J/Cel -> EXC org.fhir.ucum.UcumException: Not handled yet (special unit with offset from 0 at intersect)
+java 1 Cel2 -> EXC org.fhir.ucum.UcumException: Not handled yet (special unit with offset from 0 at intersect)
+java 1 Cel-1 -> EXC org.fhir.ucum.UcumException: Not handled yet (special unit with offset from 0 at intersect)
+java 1 [degF] -> EXC org.fhir.ucum.UcumException: Not handled yet (special unit with offset from 0 at intersect)
+java 2 m[degF] -> EXC org.fhir.ucum.UcumException: Error processing unit 'm[degF]': The unit 'm[degF]' is unknown' at position 0
+java 1 B -> 1 
+java 3 dB -> 0.3 
+java 3 m.B -> 3 m
+java 1 [pH] -> 602214076000000000000000000 m-3
+java 1 B[V]/s -> 1000 C-1.g.m2.s-3
+java 1 (mCel) -> EXC org.fhir.ucum.UcumException: Not handled yet (special unit with offset from 0 at intersect)
+java 5 m[p'diop] -> EXC org.fhir.ucum.UcumException: Error processing unit 'm[p'diop]': The unit 'm[p'diop]' is unknown' at position 0
+java 1 bit_s -> 1 
+## Definiciones oficiales que usan una escala especial (ninguna)
+import re,sys,xml.etree.ElementTree as E
+r=E.parse(sys.argv[1]).getroot(); q=lambda t:t.split('}')[-1]
+us=[u for u in r if q(u.tag)=='unit']; sp=[u.get('Code') for u in us if u.get('isSpecial')=='yes']; n=0
+for u in us:
+    for e in u.iter():
+        t=e.get('Unit')
+        if not t or (q(e.tag)=='value' and u.get('isSpecial')=='yes'): continue
+        n+=1
+        for s in sp:
+            if re.search(r'(?<![A-Za-z\[\]_])[A-Za-z]{0,2}'+re.escape(s)+r'(?![A-Za-z\[_])',t): print(u.get('Code'),q(e.tag),t,'~',s)
+print('definitions',n,'special',len(sp))
+definitions 305 special 21
+
+## [pi] mal definido, V fraccionario, [IU] insensible y U vacía
+package ucum_test
+import ("testing";"os";"io";"strings";"fmt";"regexp";"github.com/gofhir/ucum/v4")
+func TestP027(t *testing.T){
+ b,_:=os.ReadFile("internal/essence/ucum-essence.xml"); x:=string(b)
+ re:=regexp.MustCompile(`(?s)(<unit [^>]*Code="\[pi\]".*?<value Unit=")1(")`)
+ for _,u:=range []string{"1","B","nounit","m"}{ y:=re.ReplaceAllString(x,"${1}"+u+"${2}"); if u!="1"&&y==x{t.Fatal("same")}
+  s,err:=ucum.NewFromReader(strings.NewReader(y)); if err!=nil{fmt.Println("def: load",err);continue}
+  v,e:=s.Convert(2,"rad","%[slope]"); fmt.Println("def: [pi] in",u,"-> 2 rad =",v,e)}
+ un:=func(c,v,u string)string{return fmt.Sprintf(`<unit Code=%q CODE=%q isMetric="no"><name>x</name><property>zz</property><value Unit=%q UNIT=%q value=%q/></unit>`,c,strings.ToUpper(c),u,strings.ToUpper(u),v)}
+ add:=un("[xa]","1.5","mCel")+un("[xb]","1","[IU]")+un("[xc]","2","")
+ k:=strings.LastIndex(x,"</root>"); y:=x[:k]+add+x[k:]
+ for o,mk:=range []func(io.Reader)(ucum.Service,error){ucum.NewFromReader,ucum.NewCaseInsensitiveFromReader}{ s,err:=mk(strings.NewReader(y)); if err!=nil{t.Fatal(err)}
+ for _,c:=range []string{"[xa]","[XA]","[xb]","[XB]","1.([IU])","[xc]"}{p,e:=s.Canonical(1,c);fmt.Println("def:",o,c,p,e)}}
+}
+### old
+def: [pi] in 1 -> 2 rad = 0 cannot convert "rad" to "%[slope]": 2 rad: value is outside the domain of the special unit
+def: [pi] in B -> 2 rad = 0 cannot convert "rad" to "%[slope]": 2 rad: value is outside the domain of the special unit
+def: [pi] in nounit -> 2 rad = -218.5039863261519 <nil>
+def: [pi] in m -> 2 rad = -218.5039863261519 <nil>
+def: 0 [xa] {1.5 K} <nil>
+def: 0 [XA] {0 } invalid UCUM code "[XA]" at position 0: parse "[XA]": unknown unit "[XA]"
+def: 0 [xb] {1 [IU]} <nil>
+def: 0 [XB] {0 } invalid UCUM code "[XB]" at position 0: parse "[XB]": unknown unit "[XB]"
+def: 0 1.([IU]) {1 [IU]} <nil>
+def: 0 [xc] {2 1} <nil>
+def: 1 [xa] {1.5 K} <nil>
+def: 1 [XA] {1.5 K} <nil>
+def: 1 [xb] {1 [IU]} <nil>
+def: 1 [XB] {1 [IU]} <nil>
+def: 1 1.([IU]) {1 [iU]} <nil>
+def: 1 [xc] {2 1} <nil>
+### proto
+def: [pi] in 1 -> 2 rad = 0 cannot convert "rad" to "%[slope]": 2 rad: value is outside the domain of the special unit
+def: [pi] in B -> 2 rad = -218.5039863261519 <nil>
+def: [pi] in nounit -> 2 rad = -218.5039863261519 <nil>
+def: [pi] in m -> 2 rad = -218.5039863261519 <nil>
+def: 0 [xa] {0.0015 K} <nil>
+def: 0 [XA] {0 } invalid UCUM code "[XA]" at position 0: parse "[XA]": unknown unit "[XA]"
+def: 0 [xb] {1 [IU]} <nil>
+def: 0 [XB] {0 } invalid UCUM code "[XB]" at position 0: parse "[XB]": unknown unit "[XB]"
+def: 0 1.([IU]) {1 [IU]} <nil>
+def: 0 [xc] {2 1} <nil>
+def: 1 [xa] {0.0015 K} <nil>
+def: 1 [XA] {0.0015 K} <nil>
+def: 1 [xb] {1 [IU]} <nil>
+def: 1 [XB] {1 [IU]} <nil>
+def: 1 1.([IU]) {1 [iU]} <nil>
+def: 1 [xc] {2 1} <nil>

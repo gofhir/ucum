@@ -216,7 +216,7 @@ func (s *Service) canonicalizeSymbol(sym *expr.Symbol, ctx specialContext, depth
 			// 273.15 K, and 1 dB a factor of 1 instead of 10^0.1.
 			prefixVal = decimal.FromInt(1)
 		case specialAsDelta:
-			// In an algebraic expr.Term the unit denotes a difference: the offset
+			// In an algebraic term the unit denotes a difference: the offset
 			// cancels, the scale does not. A prefix scales that difference in the
 			// ordinary way — Δ(αx) = αΔx — so prefixVal stays as it is.
 			if sym.Exponent != 1 {
@@ -224,7 +224,7 @@ func (s *Service) canonicalizeSymbol(sym *expr.Symbol, ctx specialContext, depth
 					u.Code, sym.Exponent)
 			}
 			if !use.IsLinear() {
-				return nil, fmt.Errorf("special unit %q is not on a linear scale, so it cannot appear in an algebraic expr.Term",
+				return nil, fmt.Errorf("special unit %q is not on a linear scale, so it cannot appear in an algebraic term",
 					u.Code)
 			}
 		}
@@ -280,10 +280,15 @@ func referenceOf(u *model.Unit, use special.Use) (number decimal.Decimal, unit s
 }
 
 // expandDefinition is the canonical form of the definition expression text of
-// the unit code, expanded once per service. The result depends only on the text (always
-// specialStandalone, always in the case-sensitive vocabulary) and on the mode, so
-// a definition reached by many paths is not expanded once per path.
-// Cada modo tiene su propia memoria.
+// the unit code. The result depends only on the text (always specialAsDelta,
+// always in the case-sensitive vocabulary) and on the mode, so each mode keeps
+// its own memory by text, and a definition reached by many paths is not expanded
+// once per path. Only successes are stored, and concurrent first calls may repeat
+// the work.
+//
+// Una definición es un código (UCUM §29 ■2) pero nunca una escala especial
+// sola: no hay handler que la convierta, así que una escala es en ella una
+// diferencia, con su prefijo, y lo que no es lineal o la eleva es un error.
 //
 // The cache holds its own copy and every caller gets another: callers mutate
 // what they receive (Value and the exponents of Units), and a shared Units
@@ -314,7 +319,7 @@ func (s *Service) expandDefinition(code, text string, depth int, mode expansionM
 	if err != nil {
 		return nil, err
 	}
-	can, err := s.canonicalizeTerm(inner, specialStandalone, depth+1, mode)
+	can, err := s.canonicalizeTerm(inner, specialAsDelta, depth+1, mode)
 	if err != nil {
 		return nil, err
 	}

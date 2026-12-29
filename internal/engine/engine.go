@@ -210,8 +210,9 @@ func (s *Service) Validate(code string) error {
 // specialContext says how a special unit in a term is to be read.
 //
 // Standalone it denotes a point on its own scale, and its handler applies the
-// whole mapping including any offset: 1 Cel is 274.15 K. Inside an algebraic expr.Term
-// it denotes a difference — a gradient of 1 [degF]/min is a rate of change, not a
+// whole mapping including any offset: 1 Cel is 274.15 K. Inside an algebraic term,
+// and in any definition of a unit or of a reference quantity, even one that is
+// only the scale, it denotes a difference — a gradient of 1 [degF]/min is a rate of change, not a
 // temperature — so the offset cancels while the scale, which the definitions
 // give, still applies.
 type specialContext int
