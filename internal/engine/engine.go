@@ -68,10 +68,10 @@ type Service struct {
 	baseByCode     map[string]*model.BaseUnit
 	arbitraryBases map[string]*model.BaseUnit
 
-	// codesByProperty maps a lower-cased property name to the codes of the units
-	// that declare it. Built at construction; the canonical forms behind them
-	// are resolved lazily and memoized in propertyForms.
-	codesByProperty map[string][]string
+	// unitsByProperty maps a lower-cased property name to the units that declare
+	// it. Built at construction; the canonical forms behind them are resolved
+	// lazily and memoized in propertyForms.
+	unitsByProperty map[string][]*model.Unit
 	propertyForms   sync.Map // map[string]map[string]bool
 
 	// handlers holds one conversion per special unit, built from the function
@@ -119,21 +119,15 @@ func New(r io.Reader, insensitive bool) (*Service, error) {
 	}
 
 	// Index the declared properties. Canonicalizing every unit here would slow
-	// construction down for a feature most callers never use, so only the codes
+	// construction down for a feature most callers never use, so only the units
 	// are collected now.
-	codesByProperty := make(map[string][]string)
-	addProperty := func(prop, code string) {
-		if prop == "" {
-			return
+	unitsByProperty := make(map[string][]*model.Unit)
+	for _, u := range m.Units() {
+		if u.Property == "" {
+			continue
 		}
-		key := strings.ToLower(prop)
-		codesByProperty[key] = append(codesByProperty[key], code)
-	}
-	for _, bu := range m.BaseUnits {
-		addProperty(bu.Property, bu.Code)
-	}
-	for _, du := range m.DefinedUnits {
-		addProperty(du.Property, du.Code)
+		key := strings.ToLower(u.Property)
+		unitsByProperty[key] = append(unitsByProperty[key], u)
 	}
 
 	handlers, err := special.BuildHandlers(m)
@@ -148,7 +142,7 @@ func New(r io.Reader, insensitive bool) (*Service, error) {
 		defParser:       expr.NewParser(m),
 		baseByCode:      bases,
 		arbitraryBases:  arbitrary,
-		codesByProperty: codesByProperty,
+		unitsByProperty: unitsByProperty,
 		handlers:        handlers,
 		maxDepth:        len(m.DefinedUnits),
 	}

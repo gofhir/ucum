@@ -1,0 +1,147 @@
+# 028: sonda del 2026-12-29. Los XML: el oficial más las unidades de gen.py.
+## gen.py
+import sys
+o=open(sys.argv[1],encoding='utf-8').read()
+def u(code,prop,val,unit,metric='no',extra='',fn=''):
+    v=f'<value Unit="{unit}" UNIT="{unit.upper()}" value="{val}">{val}</value>' if not fn else f'<value Unit="{fn}" UNIT="{fn}"><function name="{fn.split("(")[0]}" value="{val}" Unit="{unit}"/></value>'
+    return f'<unit Code="{code}" CODE="{code.upper()}" isMetric="{metric}" {extra} class="misc"><name>{code}</name><printSymbol>x</printSymbol><property>{prop}</property>{v}</unit>'
+base=[u('[leaf]','leaf',1,'m','yes')]
+S={
+ 'plain':base+[u('m[leaf]','shaded','1','s')],
+ 'reversed':[u('m[leaf]','shaded','1','s')]+base,
+ 'control':[u('[leaf]','leaf',1,'m','no'),u('m[leaf]','shaded','1','s')],
+ 'broken':[u('[leaf]','leaf',1,'[nope]','yes'),u('m[leaf]','shaded','1','s')],
+ 'letters':[u('ax','leaf',1,'m','yes'),u('dax','shaded','1','s')],
+ 'special':base+[u('m[leaf]','shaded','1','K','no','isSpecial="yes"','Cel(1 K)')],
+ 'arbitrary':base+[u('m[leaf]','shaded','1','1','no','isArbitrary="yes"')],
+}
+i=o.rindex('</root>')
+for k,v in S.items(): open(f'{sys.argv[2]}/{k}.xml','w',encoding='utf-8').write(o[:i]+'\n'.join(v)+o[i:])
+## v4.6.3
+plain 1.s in shaded -> invalid UCUM code "1.s": unit "1.s" does not measure "shaded" (its canonical form is s)
+plain 1.m in shaded -> ok
+plain 1.K in shaded -> invalid UCUM code "1.K": unit "1.K" does not measure "shaded" (its canonical form is K)
+plain 1.m[leaf] in shaded -> ok
+plain m[leaf] in shaded -> invalid UCUM code "m[leaf]": unit "m[leaf]" does not measure "shaded" (it measures "leaf")
+reversed 1.s in shaded -> invalid UCUM code "1.s": unit "1.s" does not measure "shaded" (its canonical form is s)
+reversed 1.m in shaded -> ok
+reversed 1.K in shaded -> invalid UCUM code "1.K": unit "1.K" does not measure "shaded" (its canonical form is K)
+reversed 1.m[leaf] in shaded -> ok
+reversed m[leaf] in shaded -> invalid UCUM code "m[leaf]": unit "m[leaf]" does not measure "shaded" (it measures "leaf")
+control 1.s in shaded -> ok
+control 1.m in shaded -> invalid UCUM code "1.m": unit "1.m" does not measure "shaded" (its canonical form is m)
+control 1.K in shaded -> invalid UCUM code "1.K": unit "1.K" does not measure "shaded" (its canonical form is K)
+control 1.m[leaf] in shaded -> ok
+control m[leaf] in shaded -> ok
+broken 1.s in shaded -> invalid UCUM code "1.s": unit "1.s" does not measure "shaded" (its canonical form is s)
+broken 1.m in shaded -> invalid UCUM code "1.m": unit "1.m" does not measure "shaded" (its canonical form is m)
+broken 1.K in shaded -> invalid UCUM code "1.K": unit "1.K" does not measure "shaded" (its canonical form is K)
+broken 1.m[leaf] in shaded -> invalid UCUM code "1.m[leaf]" at position 0: expand unit "[leaf]": parse "[nope]": unknown unit "[nope]"
+broken m[leaf] in shaded -> invalid UCUM code "m[leaf]" at position 0: expand unit "[leaf]": parse "[nope]": unknown unit "[nope]"
+letters 1.s in shaded -> invalid UCUM code "1.s": unit "1.s" does not measure "shaded" (its canonical form is s)
+letters 1.m in shaded -> ok
+letters 1.K in shaded -> invalid UCUM code "1.K": unit "1.K" does not measure "shaded" (its canonical form is K)
+letters 1.dax in shaded -> ok
+letters dax in shaded -> invalid UCUM code "dax": unit "dax" does not measure "shaded" (it measures "leaf")
+special 1.s in shaded -> invalid UCUM code "1.s": unit "1.s" does not measure "shaded" (its canonical form is s)
+special 1.m in shaded -> ok
+special 1.K in shaded -> invalid UCUM code "1.K": unit "1.K" does not measure "shaded" (its canonical form is K)
+special 1.m[leaf] in shaded -> ok
+special m[leaf] in shaded -> invalid UCUM code "m[leaf]": unit "m[leaf]" does not measure "shaded" (it measures "leaf")
+arbitrary 1.s in shaded -> invalid UCUM code "1.s": unit "1.s" does not measure "shaded" (its canonical form is s)
+arbitrary 1.m in shaded -> ok
+arbitrary 1.K in shaded -> invalid UCUM code "1.K": unit "1.K" does not measure "shaded" (its canonical form is K)
+arbitrary 1.m[leaf] in shaded -> ok
+arbitrary m[leaf] in shaded -> invalid UCUM code "m[leaf]": unit "m[leaf]" does not measure "shaded" (it measures "leaf")
+## prototipo
+plain 1.s in shaded -> ok
+plain 1.m in shaded -> invalid UCUM code "1.m": unit "1.m" does not measure "shaded" (its canonical form is m)
+plain 1.K in shaded -> invalid UCUM code "1.K": unit "1.K" does not measure "shaded" (its canonical form is K)
+plain 1.m[leaf] in shaded -> invalid UCUM code "1.m[leaf]": unit "1.m[leaf]" does not measure "shaded" (its canonical form is m)
+plain m[leaf] in shaded -> invalid UCUM code "m[leaf]": unit "m[leaf]" does not measure "shaded" (it measures "leaf")
+reversed 1.s in shaded -> ok
+reversed 1.m in shaded -> invalid UCUM code "1.m": unit "1.m" does not measure "shaded" (its canonical form is m)
+reversed 1.K in shaded -> invalid UCUM code "1.K": unit "1.K" does not measure "shaded" (its canonical form is K)
+reversed 1.m[leaf] in shaded -> invalid UCUM code "1.m[leaf]": unit "1.m[leaf]" does not measure "shaded" (its canonical form is m)
+reversed m[leaf] in shaded -> invalid UCUM code "m[leaf]": unit "m[leaf]" does not measure "shaded" (it measures "leaf")
+control 1.s in shaded -> ok
+control 1.m in shaded -> invalid UCUM code "1.m": unit "1.m" does not measure "shaded" (its canonical form is m)
+control 1.K in shaded -> invalid UCUM code "1.K": unit "1.K" does not measure "shaded" (its canonical form is K)
+control 1.m[leaf] in shaded -> ok
+control m[leaf] in shaded -> ok
+broken 1.s in shaded -> ok
+broken 1.m in shaded -> invalid UCUM code "1.m": unit "1.m" does not measure "shaded" (its canonical form is m)
+broken 1.K in shaded -> invalid UCUM code "1.K": unit "1.K" does not measure "shaded" (its canonical form is K)
+broken 1.m[leaf] in shaded -> invalid UCUM code "1.m[leaf]" at position 0: expand unit "[leaf]": parse "[nope]": unknown unit "[nope]"
+broken m[leaf] in shaded -> invalid UCUM code "m[leaf]" at position 0: expand unit "[leaf]": parse "[nope]": unknown unit "[nope]"
+letters 1.s in shaded -> ok
+letters 1.m in shaded -> invalid UCUM code "1.m": unit "1.m" does not measure "shaded" (its canonical form is m)
+letters 1.K in shaded -> invalid UCUM code "1.K": unit "1.K" does not measure "shaded" (its canonical form is K)
+letters 1.dax in shaded -> invalid UCUM code "1.dax": unit "1.dax" does not measure "shaded" (its canonical form is m)
+letters dax in shaded -> invalid UCUM code "dax": unit "dax" does not measure "shaded" (it measures "leaf")
+special 1.s in shaded -> invalid UCUM code "1.s": unit "1.s" does not measure "shaded" (its canonical form is s)
+special 1.m in shaded -> invalid UCUM code "1.m": unit "1.m" does not measure "shaded" (its canonical form is m)
+special 1.K in shaded -> ok
+special 1.m[leaf] in shaded -> invalid UCUM code "1.m[leaf]": unit "1.m[leaf]" does not measure "shaded" (its canonical form is m)
+special m[leaf] in shaded -> invalid UCUM code "m[leaf]": unit "m[leaf]" does not measure "shaded" (it measures "leaf")
+arbitrary 1.s in shaded -> invalid UCUM code "1.s": unit "1.s" does not measure "shaded" (its canonical form is s)
+arbitrary 1.m in shaded -> invalid UCUM code "1.m": unit "1.m" does not measure "shaded" (its canonical form is m)
+arbitrary 1.K in shaded -> invalid UCUM code "1.K": unit "1.K" does not measure "shaded" (its canonical form is K)
+arbitrary 1.m[leaf] in shaded -> invalid UCUM code "1.m[leaf]": unit "1.m[leaf]" does not measure "shaded" (its canonical form is m)
+arbitrary m[leaf] in shaded -> invalid UCUM code "m[leaf]": unit "m[leaf]" does not measure "shaded" (it measures "leaf")
+## Ucum-java 1.0.10 (V.java)
+plain 1.s in shaded -> unit 1.s is of the property type time (s), not shaded as required.
+plain 1.m in shaded -> unit 1.m is of the property type length (m), not shaded as required.
+plain 1.K in shaded -> unit 1.K is of the property type temperature (K), not shaded as required.
+plain s in shaded -> unit s is of the property type time (s), not shaded as required.
+plain m in shaded -> unit m is of the property type length (m), not shaded as required.
+plain m[leaf] in shaded -> unit m[leaf] is of the property type length (m), not shaded as required.
+plain canonical m[leaf] = m
+reversed 1.s in shaded -> unit 1.s is of the property type time (s), not shaded as required.
+reversed 1.m in shaded -> unit 1.m is of the property type length (m), not shaded as required.
+reversed 1.K in shaded -> unit 1.K is of the property type temperature (K), not shaded as required.
+reversed s in shaded -> unit s is of the property type time (s), not shaded as required.
+reversed m in shaded -> unit m is of the property type length (m), not shaded as required.
+reversed m[leaf] in shaded -> unit m[leaf] is of the property type length (m), not shaded as required.
+reversed canonical m[leaf] = m
+control 1.s in shaded -> unit 1.s is of the property type time (s), not shaded as required.
+control 1.m in shaded -> unit 1.m is of the property type length (m), not shaded as required.
+control 1.K in shaded -> unit 1.K is of the property type temperature (K), not shaded as required.
+control s in shaded -> unit s is of the property type time (s), not shaded as required.
+control m in shaded -> unit m is of the property type length (m), not shaded as required.
+control m[leaf] in shaded -> unit m[leaf] is of the property type time (s), not shaded as required.
+control canonical m[leaf] = s
+broken 1.s in shaded -> unit 1.s is of the property type time (s), not shaded as required.
+broken 1.m in shaded -> unit 1.m is of the property type length (m), not shaded as required.
+broken 1.K in shaded -> unit 1.K is of the property type temperature (K), not shaded as required.
+broken s in shaded -> unit s is of the property type time (s), not shaded as required.
+broken m in shaded -> unit m is of the property type length (m), not shaded as required.
+broken m[leaf] in shaded -> Error processing unit '[nope]': The unit '[nope]' is unknown' at position 0
+broken canonical m[leaf] = EXC org.fhir.ucum.UcumException: Error processing m[leaf]: Error processing unit '[nope]': The unit '[nope]' is unknown' at position 0
+letters 1.s in shaded -> unit 1.s is of the property type time (s), not shaded as required.
+letters 1.m in shaded -> unit 1.m is of the property type length (m), not shaded as required.
+letters 1.K in shaded -> unit 1.K is of the property type temperature (K), not shaded as required.
+letters s in shaded -> unit s is of the property type time (s), not shaded as required.
+letters m in shaded -> unit m is of the property type length (m), not shaded as required.
+letters dax in shaded -> unit dax is of the property type length (m), not shaded as required.
+letters canonical dax = m
+special 1.s in shaded -> unit 1.s is of the property type time (s), not shaded as required.
+special 1.m in shaded -> unit 1.m is of the property type length (m), not shaded as required.
+special 1.K in shaded -> unit 1.K is of the property type temperature (K), not shaded as required.
+special s in shaded -> unit s is of the property type time (s), not shaded as required.
+special m in shaded -> unit m is of the property type length (m), not shaded as required.
+special m[leaf] in shaded -> unit m[leaf] is of the property type length (m), not shaded as required.
+special canonical m[leaf] = m
+arbitrary 1.s in shaded -> unit 1.s is of the property type time (s), not shaded as required.
+arbitrary 1.m in shaded -> unit 1.m is of the property type length (m), not shaded as required.
+arbitrary 1.K in shaded -> unit 1.K is of the property type temperature (K), not shaded as required.
+arbitrary s in shaded -> unit s is of the property type time (s), not shaded as required.
+arbitrary m in shaded -> unit m is of the property type length (m), not shaded as required.
+arbitrary m[leaf] in shaded -> unit m[leaf] is of the property type length (m), not shaded as required.
+arbitrary canonical m[leaf] = m
+## Códigos repetidos, sin colisión: v4.6.3
+    zz_dup_test.go:9: arbitrary dup, no shadow: comparable true <nil> convert 1 <nil> 1.XX in second: <nil> XX/YY fraction: <nil>
+    zz_dup_test.go:12: special dup, no shadow: 1 XX = {0.009999666686665238 rad} <nil> | 1.S linear: invalid UCUM code "1.S": unit "1.S" does not measure "linear" (its canonical form is s) | 1.RAD linear: <nil>
+## Códigos repetidos: prototipo de §3
+    zz_dup_test.go:9: arbitrary dup, no shadow: comparable true <nil> convert 1 <nil> 1.XX in second: <nil> XX/YY fraction: <nil>
+    zz_dup_test.go:12: special dup, no shadow: 1 XX = {0.009999666686665238 rad} <nil> | 1.S linear: invalid UCUM code "1.S": unit "1.S" does not measure "linear" (its canonical form is s) | 1.RAD linear: <nil>

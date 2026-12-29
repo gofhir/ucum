@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/gofhir/ucum/v4/internal/expr"
+	"github.com/gofhir/ucum/v4/internal/model"
 	"github.com/gofhir/ucum/v4/internal/ucumerr"
 )
 
@@ -74,43 +75,53 @@ func TestUnitsOnlyExpansionMatchesFull(t *testing.T) {
 					svc[i] = s
 				}
 				full, units, cold := svc[0], svc[1], svc[2]
-				var codes []string
-				for _, u := range full.model.BaseUnits {
-					codes = append(codes, u.Code)
+				// Cada unidad se expande como unidad, no como el texto de su
+				// código: «[wide]199» como texto es [wide] a la 199 (§9 ■1). Los
+				// textos que no son unidades van aparte.
+				type expansion struct {
+					name string
+					run  func(*Service, expansionMode) (*model.Canonical, error)
 				}
-				for _, u := range full.model.DefinedUnits {
-					codes = append(codes, u.Code)
+				var cases []expansion
+				for i, u := range full.model.Units() {
+					cases = append(cases, expansion{u.Code, func(s *Service, mode expansionMode) (*model.Canonical, error) {
+						return s.canonicalizeSymbol(&expr.Symbol{Unit: s.model.Units()[i], Exponent: 1}, specialStandalone, 0, mode)
+					}})
 				}
 				if custom {
-					codes = append(codes, "qam", "m/0", "m1393", "[zero]0", "[zero]-1", "0.m", "[zero].Cel")
+					for _, code := range []string{"qam", "m/0", "m.B[W]", "m1393", "[wide]199", "[zero]0", "[zero]-1", "0.m", "[zero].Cel"} {
+						cases = append(cases, expansion{"text " + code, func(s *Service, mode expansionMode) (*model.Canonical, error) {
+							return s.canonicalOfDefinition(code, mode)
+						}})
+					}
 				}
 				forms := map[string]string{}
 				failed := map[string]error{}
-				for _, code := range codes {
-					want, werr := full.canonicalOfDefinition(code, fullExpansion)
-					got, gerr := units.canonicalOfDefinition(code, unitsOnly)
+				for _, c := range cases {
+					want, werr := c.run(full, fullExpansion)
+					got, gerr := c.run(units, unitsOnly)
 					if !reflect.DeepEqual(chain(werr), chain(gerr)) {
-						t.Errorf("%s: units only gives %v, full gives %v", code, chain(gerr), chain(werr))
+						t.Errorf("%s: units only gives %v, full gives %v", c.name, chain(gerr), chain(werr))
 						continue
 					}
 					if werr != nil {
-						failed[code] = werr
+						failed[c.name] = werr
 						continue
 					}
-					forms[code] = expr.ComposeCanonicalUnits(want)
-					if f := expr.ComposeCanonicalUnits(got); f != forms[code] {
-						t.Errorf("%s: units only gives %q, full gives %q", code, f, forms[code])
+					forms[c.name] = dimensionKey(want)
+					if f := dimensionKey(got); f != forms[c.name] {
+						t.Errorf("%s: units only gives %q, full gives %q", c.name, f, forms[c.name])
 					}
 					// El valor es 0 si el completo lo es, y 1 si no.
 					one := big.NewRat(int64(want.Value.Rat().Sign()*want.Value.Rat().Sign()), 1)
 					if got.Value.Rat().Cmp(one) != 0 {
-						t.Errorf("%s: units only has the value %s, want %s", code, got.Value.Rat().RatString(), one.RatString())
+						t.Errorf("%s: units only has the value %s, want %s", c.name, got.Value.Rat().RatString(), one.RatString())
 					}
 				}
 				for _, property := range cold.Properties() {
 					want := map[string]bool{}
-					for _, code := range cold.codesByProperty[property] {
-						if form, ok := forms[code]; ok {
+					for _, u := range cold.unitsByProperty[property] {
+						if form, ok := forms[u.Code]; ok {
 							want[form] = true
 						}
 					}
@@ -125,22 +136,30 @@ func TestUnitsOnlyExpansionMatchesFull(t *testing.T) {
 				// Que el XML propio pruebe lo que dice probar.
 				for code, target := range map[string]error{
 					"[over]": ucumerr.ErrValueTooLarge, "[zeroDiv]": ucumerr.ErrDivisionByZero,
-					"[zeroNeg]": ucumerr.ErrDivisionByZero, "m/0": ucumerr.ErrDivisionByZero,
+					"[zeroNeg]": ucumerr.ErrDivisionByZero, "text m/0": ucumerr.ErrDivisionByZero,
 					"[preparse]": ucumerr.ErrDivisionByZero,
 				} {
 					if !errors.Is(failed[code], target) {
 						t.Errorf("%s: %v, want %v", code, failed[code], target)
 					}
 				}
-				for _, code := range []string{"[cyca]", "[context]", "m.B[W]", "[unknown]"} {
+				for _, code := range []string{"[cyca]", "[context]", "text m.B[W]", "[unknown]"} {
 					if failed[code] == nil {
 						t.Errorf("%s does not fail", code)
 					}
 				}
-				for _, code := range []string{"[zero]", "[wide]199", "%[slope]", "Cel", "[degRe]"} {
+				for _, code := range []string{"[zero]", "[wide]199", "m.B[W]", "%[slope]", "Cel", "[degRe]"} {
 					if failed[code] != nil {
 						t.Errorf("%s: %v", code, failed[code])
 					}
+				}
+				// La unidad «[wide]199» vale 1 s.
+				if f := forms["[wide]199"]; f != `"s"1` {
+					t.Errorf("[wide]199 has the dimension %s", f)
+				}
+				// Y su texto, [wide] a la 199: m7 a la 199.
+				if f := forms["text [wide]199"]; f != `"m"1393` {
+					t.Errorf("the text [wide]199 has the dimension %s", f)
 				}
 				term, err := cold.parseDefinition("[wide]199")
 				if err != nil {

@@ -193,7 +193,7 @@ svc.Convert(5, "[IU]/L", "[IU]/mL")    // 0.005 — only the volume rescales
 
 ## Properties
 
-`ValidateInProperty` checks that a unit measures a named quantity. An atomic unit is judged by the property UCUM declares for it, strictly. A compound expression has no declared property, so it is judged dimensionally against the units that do declare one:
+`ValidateInProperty` checks that a unit measures a named quantity. An atomic unit is judged by the property UCUM declares for it, strictly. A compound expression, or a unit of your own that declares no property, is judged dimensionally against the units that do declare one. A property is described by the definitions of those units, even where the code of one of them, read as a code, is something else:
 
 ```go
 svc.ValidateInProperty("N", "force")            // nil
@@ -215,7 +215,7 @@ ucum.ValidateCanonicalUnits(svc, "N", "g.m.s-2")   // nil
 ucum.ValidateCanonicalUnits(svc, "kg", "kg")       // error: the canonical mass unit is the gram
 ```
 
-The dimensional half of `ValidateInProperty` is not airtight, and cannot be: UCUM gives 15 canonical forms to more than one property. `"1"` is claimed by 11 of them, so for a compound dimensionless expression the check cannot tell `amount of substance` from `fraction`. Atomic codes never take that path.
+The dimensional half of `ValidateInProperty` is not airtight, and cannot be: UCUM gives 15 canonical forms to more than one property. `"1"` is claimed by 11 of them, so for a compound dimensionless expression the check cannot tell `amount of substance` from `fraction`. Atomic units with a property never take that path.
 
 ## Errors
 
@@ -302,7 +302,9 @@ Two exceptions to "the error comes from the first call that canonicalizes it": `
 
 A definition is a UCUM code (§29 ■2) and is read as one. The definition of an arbitrary unit is not expanded. A special unit in a definition, even alone, is read as in an algebraic term (see Special units): it denotes a difference, and its prefix counts. The same holds for the reference quantity of a special unit whose function uses it (the tangents do not: they give radians). So a unit defined as `3 mCel` is 0.003 K, while one defined with a non-linear scale (`3 dB`, `m.B`, `[pH]`) or with an exponent other than 1 on a special unit (`Cel2`, `Cel0`) is broken: the first call that canonicalizes it fails, and `ValidateInProperty` leaves it out when it judges a compound code against its property. For a logarithmic scale of your own, declare a special unit with its `<function>` and `isMetric="yes"`, and put the prefix on the code you write.
 
-To check a set of definitions up front, canonicalize every code it defines once after loading.
+A code of your own that by itself reads as a prefix and a metric atom (§4 ■4), or as an atom and an exponent (§9 ■1), denotes that and not the unit you defined: with a metric `[leaf]`, `m[leaf]` is a milli-`[leaf]` whatever a unit of that code is defined as. Such a unit can still be written in two cases: with another prefix, if it is metric and its code reads as a prefix and an atom (`kdax` for a `dax` that reads as deci-`ax`), or, in a case-insensitive service, with a `CODE` that reads as it. Each unit needs a code of its own; with a repeated one the result is undefined.
+
+To check a set of definitions up front, canonicalize every code it defines once after loading. A code that reads as something else is not checked that way, since canonicalizing it does not expand its own definition.
 
 ## FHIR
 
