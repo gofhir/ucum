@@ -34,7 +34,7 @@ func brokenXML(t *testing.T) string {
 		// [wide] vale m7, así que [wide]199 es m1393: el código de una unidad que
 		// la cota de quien llama rechazaría y la de átomo acepta.
 		{"[wide]", "m1000/m993", "1"}, {"[wide]199", "s", "1"}, {"[over]", "[wide]199", "1"},
-		// «m.B[W]» vale dentro de una definición y es error como entrada.
+		// «m.B[W]» no es lineal: es error como entrada y como definición.
 		{"[context]", "m.B[W]", "1"}, {"m.B[W]", "s", "1"},
 		{"[unknown]", "[absent]", "1"}, {"[preparse]", "m/[degRe]", "1"}, {"[shared]", "21.m", "1"},
 	} {
@@ -132,12 +132,12 @@ func TestUnitsOnlyExpansionMatchesFull(t *testing.T) {
 						t.Errorf("%s: %v, want %v", code, failed[code], target)
 					}
 				}
-				for _, code := range []string{"[cyca]", "m.B[W]", "[unknown]"} {
+				for _, code := range []string{"[cyca]", "[context]", "m.B[W]", "[unknown]"} {
 					if failed[code] == nil {
 						t.Errorf("%s does not fail", code)
 					}
 				}
-				for _, code := range []string{"[zero]", "[context]", "[wide]199", "%[slope]", "Cel", "[degRe]"} {
+				for _, code := range []string{"[zero]", "[wide]199", "%[slope]", "Cel", "[degRe]"} {
 					if failed[code] != nil {
 						t.Errorf("%s: %v", code, failed[code])
 					}
@@ -173,5 +173,63 @@ func TestUnitsOnlyAndFullDoNotShareACache(t *testing.T) {
 				t.Errorf("order %v: units only %t gives %s, want %s", order, bool(mode), can.Value.Rat().RatString(), want.RatString())
 			}
 		}
+	}
+}
+
+// Plan 027: «B» leída como código y como definición de otra unidad no es la
+// misma entrada de memoria. Sola tiene valor; dentro de una definición no es
+// lineal (UCUM §22 ■1), y sigue siéndolo en cualquier orden.
+func TestUnitsOnlyDefinitionAfterLoneSpecial(t *testing.T) {
+	for _, order := range [][]string{{"B", "[f]"}, {"[f]", "B", "[f]"}} {
+		s := boundService(t, probeUnit("[f]", "B", "3"))
+		for _, code := range order {
+			_, err := s.canonicalOfDefinition(code, unitsOnly)
+			if failed := err != nil; failed != (code == "[f]") {
+				t.Errorf("order %v: %s gives %v", order, code, err)
+			}
+		}
+	}
+}
+
+// Plan 027: ninguna definición ni referencia oficial usa una escala especial,
+// así que leerlas como diferencias no cambia nada con el XML oficial.
+func TestOfficialDefinitionsUseNoSpecialUnit(t *testing.T) {
+	s := boundService(t, "")
+	var usesSpecial func(*expr.Term) bool
+	usesSpecial = func(term *expr.Term) bool {
+		if term == nil {
+			return false
+		}
+		switch c := term.Comp.(type) {
+		case *expr.Symbol:
+			if c.Unit.IsSpecial {
+				return true
+			}
+		case *expr.Term:
+			if usesSpecial(c) {
+				return true
+			}
+		}
+		return usesSpecial(term.Term)
+	}
+	definitions, specials := 0, 0
+	for _, u := range s.model.DefinedUnits {
+		text := u.Value.Unit
+		if u.IsSpecial {
+			specials++
+			text = u.Value.Function.Unit
+		}
+		term, err := s.parseDefinition(text)
+		if err != nil {
+			t.Fatalf("%s: %v", u.Code, err)
+		}
+		definitions++
+		if usesSpecial(term) {
+			t.Errorf("%s is defined with a special unit: %s", u.Code, text)
+		}
+	}
+	// ucum-essence.xml 2.2: 305 unidades definidas, 21 especiales.
+	if definitions != 305 || specials != 21 {
+		t.Errorf("%d definitions and %d special units, want 305 and 21", definitions, specials)
 	}
 }

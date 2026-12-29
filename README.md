@@ -300,6 +300,8 @@ Canonical(1, "[cyc]")  invalid UCUM code "[cyc]": unit "[cyc]" is part of or lea
 
 Two exceptions to "the error comes from the first call that canonicalizes it": `New` and `NewFromReader` expand `[pi]` while loading, to know the angle where a tangent scale ends, so a `[pi]` whose bound is above `MaxValueBits` makes them return `ErrValueTooLarge`; and a definition whose bound is above `MaxValueBits`, which a custom XML can write with a deep chain, fails with `ErrValueTooLarge` in the first call that expands it, before any arithmetic (see Bounds).
 
+A definition is a UCUM code (§29 ■2) and is read as one. The definition of an arbitrary unit is not expanded. A special unit in a definition, even alone, is read as in an algebraic term (see Special units): it denotes a difference, and its prefix counts. The same holds for the reference quantity of a special unit whose function uses it (the tangents do not: they give radians). So a unit defined as `3 mCel` is 0.003 K, while one defined with a non-linear scale (`3 dB`, `m.B`, `[pH]`) or with an exponent other than 1 on a special unit (`Cel2`, `Cel0`) is broken: the first call that canonicalizes it fails, and `ValidateInProperty` leaves it out when it judges a compound code against its property. For a logarithmic scale of your own, declare a special unit with its `<function>` and `isMetric="yes"`, and put the prefix on the code you write.
+
 To check a set of definitions up front, canonicalize every code it defines once after loading.
 
 ## FHIR
