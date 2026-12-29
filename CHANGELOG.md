@@ -1,5 +1,12 @@
 # Changelog
 
+## [4.6.3](https://github.com/gofhir/ucum/compare/v4.6.2...v4.6.3) (2026-12-29)
+
+
+### Bug Fixes
+
+* read a special unit in a definition as a code does ([6436232](https://github.com/gofhir/ucum/commit/643623207e593421ec20424d42cf2ccf94956811))
+
 ## [4.6.2](https://github.com/gofhir/ucum/compare/v4.6.1...v4.6.2) (2026-12-28)
 
 
