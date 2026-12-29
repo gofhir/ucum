@@ -71,6 +71,8 @@ BOUND_FHIR_TESTS = "^TestValueBoundFHIR"
 QUOTIENT_RANGE_TESTS = "^Test(ConvertEdges|CanonicalProductRangeEdges)$"
 QUOTIENT_TESTS = "^TestQuotient"
 UNITS_TESTS = "^TestUnitsOnly"
+PROPERTY_TESTS = "^TestProperty(IsDescribedByItsUnits|ComparesExponentsWithTheirSign|InAMinimalModel)$"
+PROPERTY_EXPAND = "can, err := s.canonicalizeSymbol(&expr.Symbol{Unit: u, Exponent: 1}, specialStandalone, 0, unitsOnly)"
 QT = "internal/decimal/quotient.go"
 QP = "./internal/decimal/"
 TAN_TESTS = "^Test(Tan|JavaOracleKnowsTheTanDomain)"
@@ -1503,7 +1505,7 @@ MUTATIONS = [
      [(E + "/product.go", "out = pu.unmerged(raw).Float64()", "r := big.NewRat(1, 1)\n\t\tfor pfx, e := range pu.merges {\n\t\t\tdecimal.MulRat(r, r, pfx.Value.Pow(e).Rat())\n\t\t}\n\t\tout, _ = decimal.QuoRat(new(big.Rat), raw, r).Float64()")],
      "^TestLargeQuotientsAreNotReduced$", "kill", "./", False),
     ("K388", "The forms of a property are expanded with their values",
-     [(E + "/property.go", "s.canonicalOfDefinition(code, unitsOnly)", "s.canonicalOfDefinition(code, fullExpansion)")],
+     [(E + "/property.go", "specialStandalone, 0, unitsOnly)", "specialStandalone, 0, fullExpansion)")],
      "^TestPropertyFormsDoNoArithmeticOnValues$", "kill", "./", False),
     # Plan 025, ronda 1 del code review: rutas y memorias que los tests no veían.
     ("K389", "The canonical path of combine reduces instead of using the quotient",
@@ -1631,6 +1633,64 @@ MUTATIONS = [
     ("K427", "The non-linear scale error names the case-insensitive code",
      [(CAN, "so it cannot appear in an algebraic term\",\n\t\t\t\t\tu.Code)", "so it cannot appear in an algebraic term\",\n\t\t\t\t\tu.CodeCI)")],
      "^TestSpecialInDefinitionErrorNamesTheCode$", "kill", "./", False),
+    # Plan 028: las formas de una propiedad salen de sus unidades.
+    ("K428", "A property reads the code of its units again",
+     [(E + "/property.go", PROPERTY_EXPAND, "can, err := s.canonicalOfDefinition(u.Code, unitsOnly)")],
+     PROPERTY_TESTS, "kill", "./", False),
+    ("K429", "A broken row is rescued by reading its code",
+     [(E + "/property.go", PROPERTY_EXPAND, PROPERTY_EXPAND + "\n\t\tif err != nil {\n\t\t\tcan, err = s.canonicalOfDefinition(u.Code, unitsOnly)\n\t\t}")],
+     PROPERTY_TESTS, "kill", "./", False),
+    ("K430", "A property reads the code of its base units",
+     [(E + "/property.go", PROPERTY_EXPAND, PROPERTY_EXPAND + "\n\t\tif u.IsBase {\n\t\t\tcan, err = s.canonicalOfDefinition(u.Code, unitsOnly)\n\t\t}")],
+     PROPERTY_TESTS, "kill", "./", False),
+    ("K431", "A special unit of a property is read as a difference",
+     [(E + "/property.go", "specialStandalone, 0, unitsOnly)", "specialAsDelta, 0, unitsOnly)")],
+     PROPERTY_TESTS, "kill", "./", False),
+    ("K432", "A unit of a property is expanded squared",
+     [(E + "/property.go", "Unit: u, Exponent: 1}", "Unit: u, Exponent: 2}")],
+     PROPERTY_TESTS, "kill", "./", False),
+    ("K433", "A unit of a property is looked up by its code, losing a repeated row",
+     [(E + "/property.go", "Unit: u, Exponent: 1}", "Unit: s.model.Lookup(u.Code), Exponent: 1}")],
+     PROPERTY_TESTS, "kill", "./", False),
+    ("K434", "The forms of a property are compared by their text",
+     [(E + "/property.go", "parts := make([]string, 0, len(c.Units))", "if c != nil {\n\t\treturn expr.ComposeCanonicalUnits(c)\n\t}\n\tparts := make([]string, 0, len(c.Units))")],
+     PROPERTY_TESTS, "kill", "./", False),
+    ("K435", "A unit is left out of its property",
+     [(ENGINE, "range m.Units() {", "range m.Units()[1:] {")],
+     "^TestPropertyFormOfEveryOfficialUnit$", "kill", "./internal/engine/", False),
+    ("K436", "The dimension of a property ignores the sign of an exponent",
+     [(E + "/property.go", "strconv.Itoa(u.Exponent)", "strconv.Itoa(max(u.Exponent, -u.Exponent))")],
+     PROPERTY_TESTS, "kill", "./", False),
+    ("K437", "The dimension of a property keeps an exponent of 0",
+     [(E + "/property.go", "if u.Exponent != 0 {\n\t\t\tparts", "if true {\n\t\t\tparts")],
+     PROPERTY_TESTS, "kill", "./", False),
+    # Plan 028, ronda 1 del code review: defectos que ningún test veía.
+    ("K438", "A property measured by several dimensions accepts none",
+     [(E + "/property.go", "if forms[dimensionKey(can)] {", "if len(forms) == 1 && forms[dimensionKey(can)] {")],
+     PROPERTY_TESTS, "kill", "./", False),
+    ("K439", "The dimension of a property narrows an exponent to 8 bits",
+     [(E + "/property.go", "strconv.Itoa(u.Exponent)", "strconv.Itoa(int(int8(u.Exponent)))")],
+     PROPERTY_TESTS, "kill", "./", False),
+    ("K440", "A unit without a property declares the empty one",
+     [(ENGINE, "if u.Property == \"\" {\n\t\t\tcontinue\n\t\t}\n", "")],
+     PROPERTY_TESTS, "kill", "./", False),
+    ("K441", "The property error shows the key of the dimension",
+     [(E + "/property.go", "code, property, expr.ComposeCanonicalUnits(can))", "code, property, dimensionKey(can))")],
+     PROPERTY_TESTS, "kill", "./", False),
+    # Ronda 2 del code review.
+    ("K442", "An atomic unit without a property is refused instead of compared",
+     [(E + "/property.go", "if sym.Unit.Property == \"\" {\n\t\treturn \"\", false\n\t}\n", "")],
+     PROPERTY_TESTS, "kill", "./", False),
+    ("K443", "The last atom with a case-insensitive code wins",
+     [("internal/model/model.go", "if _, seen := index[key]; !seen {", "if _, seen := index[key]; !seen || seen {")],
+     "^TestCaseInsensitiveCollisions$", "kill", "./internal/engine/", False),
+    # Ronda 3 del code review.
+    ("K444", "A unit of a property is expanded one level too deep",
+     [(E + "/property.go", "specialStandalone, 0, unitsOnly)", "specialStandalone, 1, unitsOnly)")],
+     PROPERTY_TESTS, "kill", "./", False),
+    ("K445", "The dimension of a property does not escape the quotes of a code",
+     [(E + "/property.go", "strconv.Quote(u.Base.Code)", '"\\"" + u.Base.Code + "\\""')],
+     PROPERTY_TESTS, "kill", "./", False),
 ]
 
 def reseal(work):

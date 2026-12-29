@@ -26,7 +26,8 @@ type Service interface {
 	// a small value, such as "'1000/'1000.'1000".
 	Validate(code string) error
 	// ValidateInProperty reports whether code measures property. A compound code
-	// is judged against the units that declare the property, leaving out any
+	// is judged against the definitions of the units that declare the property,
+	// even where the code of one of them reads as something else, leaving out any
 	// whose definition cannot be expanded.
 	ValidateInProperty(code, property string) error
 	Canonical(value float64, code string) (Pair, error)

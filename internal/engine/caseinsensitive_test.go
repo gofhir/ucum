@@ -181,6 +181,11 @@ func TestCaseInsensitiveCollisions(t *testing.T) {
 	if err := ci.Validate("[IU]"); err != nil {
 		t.Errorf(`case-insensitive Validate("[IU]") = %v, want nil`, err)
 	}
+	// Gana la primera fila del XML, como dice addCI: elegir la otra cambiaría la
+	// salida de quien usa este vocabulario.
+	if got, err := ci.Canonical(1, "[IU]"); err != nil || got.Code != "[iU]" {
+		t.Errorf(`case-insensitive Canonical(1, "[IU]") = %v, %v, want [iU]`, got, err)
+	}
 	cs := newTestService(t)
 	if _, err := cs.Convert(1, "[iU]", "[IU]"); err == nil {
 		t.Error("case-sensitively [iU] and [IU] should not be comparable; they are separate arbitrary units")

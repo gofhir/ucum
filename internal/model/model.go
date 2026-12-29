@@ -32,6 +32,9 @@ type Model struct {
 	// longest-code-first, which is what longest-match resolution needs, so an
 	// index would never be consulted.
 	unitByCodeCI map[string]*Unit
+
+	// units son todas las filas: los índices por código guardan una por código.
+	units []*Unit
 }
 
 // Unit is the common representation for base and defined units.
@@ -110,6 +113,10 @@ func (m *Model) Lookup(code string) *Unit {
 	return m.unitByCode[code]
 }
 
+// Units returns every unit, base units first and then the defined ones, in the
+// order of the definitions.
+func (m *Model) Units() []*Unit { return m.units }
+
 // LookupPrefix looks up a prefix by code.
 func (m *Model) LookupPrefix(code string) *Prefix {
 	return m.prefixByCode[code]
@@ -130,11 +137,13 @@ func (m *Model) BuildIndexes() {
 
 	m.unitByCode = make(map[string]*Unit, len(m.BaseUnits)+len(m.DefinedUnits))
 	m.unitByCodeCI = make(map[string]*Unit, len(m.BaseUnits)+len(m.DefinedUnits))
+	m.units = make([]*Unit, 0, len(m.BaseUnits)+len(m.DefinedUnits))
 	for _, bu := range m.BaseUnits {
 		u := &Unit{
 			Code: bu.Code, CodeCI: bu.CodeCI, Name: bu.Name, Property: bu.Property,
 			IsBase: true, Dim: bu.Dim,
 		}
+		m.units = append(m.units, u)
 		m.unitByCode[bu.Code] = u
 		addCI(m.unitByCodeCI, bu.CodeCI, u)
 	}
@@ -145,6 +154,7 @@ func (m *Model) BuildIndexes() {
 			IsArbitrary: du.IsArbitrary, Class: du.Class,
 			Value: du.Value,
 		}
+		m.units = append(m.units, u)
 		m.unitByCode[du.Code] = u
 		addCI(m.unitByCodeCI, du.CodeCI, u)
 	}
