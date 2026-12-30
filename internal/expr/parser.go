@@ -84,18 +84,6 @@ func (p *Parser) startsWithPrefix(tok string, pfx *model.Prefix) bool {
 	return strings.HasPrefix(tok, code)
 }
 
-// isPrefixCode reports whether tok is exactly the prefix's code.
-func (p *Parser) isPrefixCode(tok string, pfx *model.Prefix) bool {
-	code := p.prefixCode(pfx)
-	if code == "" {
-		return false
-	}
-	if p.insensitive {
-		return strings.EqualFold(tok, code)
-	}
-	return tok == code
-}
-
 // Parse parses a UCUM expression string into an AST.
 func (p *Parser) Parse(code string) (*Term, error) {
 	if code == "" {
@@ -275,7 +263,7 @@ func (p *Parser) parseComp(lex *lexer, depth int) (Component, error) {
 // parseSymbol resolves a symbol token into a symbol AST node with optional
 // prefix and exponent.
 func (p *Parser) parseSymbol(lex *lexer) (*Symbol, error) {
-	tok := lex.getToken()
+	code := lex.getToken()
 	// Where the symbol starts, kept because resolving it consumes the token and
 	// an "unknown unit" error has to point at the unit, not past it.
 	start := lex.position()
@@ -283,128 +271,45 @@ func (p *Parser) parseSymbol(lex *lexer) (*Symbol, error) {
 		return nil, err
 	}
 
-	// If the next token is a bracket-symbol (e.g. "[H2O]"), try combining
-	// with the current token. The lexer splits "cm[H2O]" into "cm" + "[H2O]"
-	// but the unit code is "m[H2O]" with prefix "c".
-	bracket := ""
-	if lex.getType() == tokenSymbol && lex.getToken() != "" && lex.getToken()[0] == '[' {
-		bracket = lex.getToken()
-	}
-
-	// Try prefix + metric unit resolution (longest prefix first).
-	if sym, err := p.resolveWithPrefix(lex, tok, bracket); sym != nil || err != nil {
-		return sym, err
-	}
-
-	// If the entire token equals a prefix code and there's a bracket unit
-	// following, try matching the bracket alone as the unit with the token
-	// as prefix.
-	if sym, err := p.resolveExactPrefixBracket(lex, tok, bracket); sym != nil || err != nil {
-		return sym, err
-	}
-
-	// No prefix match; try full symbol with bracket suffix.
-	if sym, err := p.resolveFullWithBracket(lex, tok, bracket); sym != nil || err != nil {
-		return sym, err
-	}
-
-	// No prefix match; look up the full symbol as a unit.
-	u := p.lookupUnit(tok)
-	if u != nil {
-		exp, err := p.parseExponent(lex)
-		if err != nil {
+	// El lexer separa «cm[H2O]» en «cm» y «[H2O]», pero los corchetes no
+	// separan símbolos (UCUM §5 ■1): se unen antes de buscar el prefijo. Un
+	// error léxico que siga al corchete sale al consumirlo.
+	if lex.getType() == tokenSymbol && strings.HasPrefix(lex.getToken(), "[") {
+		code = lex.source[start:lex.index]
+		if err := lex.consume(); err != nil {
 			return nil, err
 		}
-		return &Symbol{Unit: u, Exponent: exp}, nil
 	}
 
-	return nil, ucumerr.At(start, "unknown unit %q", tok)
-}
-
-// resolveWithPrefix tries to match a prefix from the token and resolve the
-// remainder as a unit, optionally combined with a bracket suffix.
-func (p *Parser) resolveWithPrefix(lex *lexer, tok, bracket string) (*Symbol, error) {
-	for _, pfx := range p.sortedPrefixes {
-		if !p.startsWithPrefix(tok, pfx) {
-			continue
-		}
-		remainder := tok[len(p.prefixCode(pfx)):]
-
-		// Try with bracket suffix first.
-		if bracket != "" {
-			u := p.lookupUnit(remainder + bracket)
-			// UCUM §11 ■1: only metric unit atoms may be combined with a
-			// prefix. Bracket notation makes no difference — [IU] and [iU] take
-			// prefixes because they are declared isMetric="yes", while [ft_i]
-			// and [lb_av] are not and cannot.
-			if u != nil && (u.IsMetric || u.IsBase) {
-				if err := lex.consume(); err != nil {
-					return nil, err
-				}
-				exp, err := p.parseExponent(lex)
-				if err != nil {
-					return nil, err
-				}
-				return &Symbol{Unit: u, Prefix: pfx, Exponent: exp}, nil
-			}
-		}
-
-		u := p.lookupUnit(remainder)
-		if u != nil && (u.IsMetric || u.IsBase) {
-			exp, err := p.parseExponent(lex)
-			if err != nil {
-				return nil, err
-			}
-			return &Symbol{Unit: u, Prefix: pfx, Exponent: exp}, nil
-		}
-	}
-	return nil, nil
-}
-
-// resolveExactPrefixBracket handles the case where the entire token is a prefix
-// code and the bracket token is the unit (e.g. token "m" + bracket "[IU]").
-func (p *Parser) resolveExactPrefixBracket(lex *lexer, tok, bracket string) (*Symbol, error) {
-	if bracket == "" {
-		return nil, nil
-	}
-	for _, pfx := range p.sortedPrefixes {
-		if !p.isPrefixCode(tok, pfx) {
-			continue
-		}
-		u := p.lookupUnit(bracket)
-		// UCUM §11 ■1, as above.
-		if u != nil && (u.IsMetric || u.IsBase) {
-			if err := lex.consume(); err != nil {
-				return nil, err
-			}
-			exp, err := p.parseExponent(lex)
-			if err != nil {
-				return nil, err
-			}
-			return &Symbol{Unit: u, Prefix: pfx, Exponent: exp}, nil
-		}
-	}
-	return nil, nil
-}
-
-// resolveFullWithBracket tries to resolve the full token combined with a
-// bracket suffix as a single unit code.
-func (p *Parser) resolveFullWithBracket(lex *lexer, tok, bracket string) (*Symbol, error) {
-	if bracket == "" {
-		return nil, nil
-	}
-	u := p.lookupUnit(tok + bracket)
-	if u == nil {
-		return nil, nil
-	}
-	if err := lex.consume(); err != nil {
-		return nil, err
+	unit, prefix := p.resolveSymbol(code)
+	if unit == nil {
+		return nil, ucumerr.At(start, "unknown unit %q", code)
 	}
 	exp, err := p.parseExponent(lex)
 	if err != nil {
 		return nil, err
 	}
-	return &Symbol{Unit: u, Exponent: exp}, nil
+	return &Symbol{Unit: unit, Prefix: prefix, Exponent: exp}, nil
+}
+
+// resolveSymbol lee code según UCUM §4 ■4: el prefijo más largo cuyo resto es un
+// átomo métrico y, si no hay, code entero como átomo sin prefijo. La unidad es
+// nil si code no tiene lectura.
+func (p *Parser) resolveSymbol(code string) (*model.Unit, *model.Prefix) {
+	for _, pfx := range p.sortedPrefixes {
+		if !p.startsWithPrefix(code, pfx) {
+			continue
+		}
+		u := p.lookupUnit(code[len(p.prefixCode(pfx)):])
+		// UCUM §11 ■1: only metric unit atoms may be combined with a prefix.
+		// Bracket notation makes no difference — [IU] and [iU] take prefixes
+		// because they are declared isMetric="yes", while [ft_i] and [lb_av]
+		// are not and cannot.
+		if u != nil && (u.IsMetric || u.IsBase) {
+			return u, pfx
+		}
+	}
+	return p.lookupUnit(code), nil
 }
 
 // parseExponent checks if the next token is a number and, if so, consumes it
