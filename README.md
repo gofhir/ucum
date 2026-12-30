@@ -107,13 +107,15 @@ The official HL7 test suite (`UcumFunctionalTests.xml`, the one used by `FHIR/Uc
 
 The grammar rules of §7 to §13 are checked individually too — integer factors, exponents, nested terms, the solidus, annotations — and there is one place where the specification's prose and its own conformance suite disagree. The prose of §9 reads as though an integer factor could be raised to a power ("2+10 means 2^10 = 1024"), while case 1-108 marks `10+3/ul` invalid with the reason "10 is not a valid unit", and case 1-107 shows the correct form, `10*+3/ul`. The suite governs: an integer is a number, not a unit atom. `TestIntegerFactorTakesNoExponent` pins that, because implementing the prose reading breaks 1-108 — which is how the disagreement was found.
 
+That integer is positive and unsigned (§8: "A positive integer number may appear in place of a simple unit symbol", and only "a pure string of decimal digits" is read as a number), so `0`, `g/0`, `-2` and `m.+2` are syntax errors. Leading zeros (`01`) and signed or zero exponents (`m-2`, `m0`) are valid, and so is the implicit 1 of `/m` and `{a}`.
+
 Inside an annotation only the characters 33–126 are allowed (§6), so a space makes the code invalid: `{delivered dose}` is rejected, `{delivered_dose}` is not. Ucum-java accepts the space, and the R4 and R4B versions of the FHIR `ucum-common` value set list eleven codes with one, such as `{# of fetuses}`; R5 no longer does. Curly braces must not be nested either (§6), so `m{a{b}` is invalid; Ucum-java accepts it.
 
 All 21 special units are additionally checked against the specification's normative definition tables — `TestAllSpecialHandlersAgainstSpec` pins each one to an independently verifiable reference point, such as pH 7 being 1e-7 mol/L or a 100% slope being a 45 degree incline.
 
-Two fuzz targets run over the same corpus. `FuzzValidate` states that a code either parses or returns a `*ValidationError` whose offset lies inside it, and that whatever parses survives canonicalization, is comparable with itself and converts to itself as the identity. `FuzzComposeRoundTrip` states that rendering an AST and re-parsing it yields the same unit — which is how the dropped parentheses in `mL/(kg.min)` were found, in the first second of the first run.
+Two fuzz targets share a base corpus. `FuzzValidate` states that a code either parses or returns a `*ValidationError` whose offset lies inside it, that no accepted code has a zero or signed integer in place of a unit, and that whatever parses either fails canonicalization with a `*ValidationError` or is comparable with itself and converts to itself: exactly 1 when the unit is linear. `FuzzComposeRoundTrip` states that rendering an AST and re-parsing it yields the same unit — which is how the dropped parentheses in `mL/(kg.min)` were found, in the first second of the first run.
 
-Be aware of what the official suite does *not* cover, since a green run is easy to over-read: its conversion cases are compared with `1e-6` relative tolerance after significant-figure rounding, none of its 30 conversion cases involves a special unit, none of its 529 validation cases contains a zero divisor, and it has no canonicalization section at all. The tests in this repository go beyond it deliberately, asserting exactness as a property rather than comparing against tolerances.
+Be aware of what the official suite does *not* cover, since a green run is easy to over-read: its conversion cases are compared with `1e-6` relative tolerance after significant-figure rounding, none of its 30 conversion cases involves a special unit, none of its 529 validation cases contains a zero or signed integer in place of a unit, and it has no canonicalization section at all. The tests in this repository go beyond it deliberately, asserting exactness as a property rather than comparing against tolerances.
 
 ## Exact arithmetic
 
@@ -229,19 +231,21 @@ if errors.As(err, &ve) {
 }
 
 var ce *ucum.ConversionError
-if errors.As(err, &ce) { /* incommensurable units, or a zero divisor */ }
+if errors.As(err, &ce) { /* a bad code, incommensurable units, or a zero divisor */ }
 
-if errors.Is(err, ucum.ErrDivisionByZero) { /* "m/0", or a zero divisor value */ }
+if errors.Is(err, ucum.ErrDivisionByZero) { /* a zero divisor value, or a unit or prefix of value 0 */ }
 ```
 
 ```
 Validate("m/")        invalid UCUM code "m/" at position 2: parse "m/": unexpected end of expression
 Validate("nope")      invalid UCUM code "nope" at position 0: parse "nope": unknown unit "nope"
 Convert(1, "m", "s")  cannot convert "m" to "s": units are not comparable: m vs s
-Canonical(1, "m/0")   invalid UCUM code "m/0": division by zero in unit expression
+Canonical(1, "m/0")   invalid UCUM code "m/0" at position 2: parse "m/0": a factor must be a positive integer
 ```
 
-A zero divisor is well-formed UCUM, so `Validate("m/0")` accepts it and canonicalization is where it fails — with an error, not a panic. Because it surfaces there, it can come out of `Canonical`, `Convert`, `IsComparable`, `Multiply`, `Divide`, `ValidateInProperty` and all three exact methods; `errors.Is` matches it on every one.
+A code cannot write a zero divisor: `Validate("m/0")` rejects it, because an integer in place of a unit is positive. `ErrDivisionByZero` comes from a divisor whose canonical value is zero, as in `Divide` by `0 m` (not by `0 Cel`, which is 273.15 K), and from a custom XML that defines a unit or a prefix with value 0. With such a unit, say `[zero]`, `Validate("m/[zero]")` accepts the code and canonicalization is where it fails, with an error and not a panic. So it can come out of `Canonical`, `Convert`, `IsComparable`, `Multiply`, `Divide`, `ValidateInProperty` and all three exact methods; `errors.Is` matches it on every one.
+
+Codes stored by an earlier version may no longer be read: it accepted `0` and signed integers in place of a unit, and could compose them (`Multiply` of `-2.m` by `s` gave `-2.m.s`). A custom XML whose definition uses one of them fails when that unit is expanded, and a property loses that unit; an arbitrary unit and a tangent do not change, since that part of their definition is not read.
 
 ### Bounds
 
@@ -263,7 +267,7 @@ The last two bound the size of an exact value, which is what the cost of the exa
 
 Because it is a sum, it rejects some codes whose result is small: `'1000.'1000.'1000`, 146 factors of `Ym1000`, a long alternating chain such as `'40/'-40.'40/'-40…`, and `'1000/'1000.'1000`, which reduces to `'1000`. Every unit of the official definitions, alone, with a prefix or without and with an exponent from -1000 to 1000, is within the bound, and every code of the official suites and of the FHIR value set is far below it. The bound counts a definition once per use, ignoring that it cancels: a **custom XML** with a deep DAG of definitions that cancel, such as `[e_i] = 2·[e_{i+1}]/[e_{i+1}]`, has a bound that doubles per level and is rejected from about 17 levels, though its value is 2; and a chain of definitions that squares, which could once reach `ErrExponentTooLarge` through a canonical exponent that overflows an int, is now `ErrValueTooLarge` first, since such an exponent needs a bound above 2^63. `ErrExponentTooLarge` remains as a defense, and for an exponent above `MaxExponent`. A definition above the bound fails where it is expanded; `New` expands only `[pi]`, so a `[pi]` above the bound makes `New` return `ErrValueTooLarge`, and a broken definition of any other unit is still found when it is canonicalized.
 
-**`MaxInputBits` bounds the `*big.Rat` a caller passes to the exact API:** `ConvertRat` and `CanonicalRat`, and through them `ConvertDecimal`, `CanonicalKey` and `Compare` of package `fhir` (for a `Quantity`, its `Exact`; a `Value` is a float64 and never passes about 2 100 bits). `2^16382` (16 384 bits) passes, `2^16383` does not; `1/2^16383` and `(2^8192+1)/2^8192` do not either, and `2^8191/(2^8192-1)` does. The value is checked first, right after the nil check and before every code, so it wins over an invalid code, over `m/0` and over `ErrNotRational` (a value of 16 385 bits in `[pH]` is `ErrValueTooLarge`, not a float64 key). In `fhir`, `checkSystems` and `checkFinite` come before it, since they are checks of the quantity, and `Compare` checks both quantities before choosing the exact or the float64 path, so the result does not depend on the order of the operands. This error names the function (`ucum: ConvertRat: value is too large: …`) and is neither a `ConversionError` nor a `ValidationError`: `errors.As` does not find them, as with `ErrNilValue`. The two bounds are independent: a value of `MaxInputBits` bits converts with a code of any bound up to `MaxValueBits`.
+**`MaxInputBits` bounds the `*big.Rat` a caller passes to the exact API:** `ConvertRat` and `CanonicalRat`, and through them `ConvertDecimal`, `CanonicalKey` and `Compare` of package `fhir` (for a `Quantity`, its `Exact`; a `Value` is a float64 and never passes about 2 100 bits). `2^16382` (16 384 bits) passes, `2^16383` does not; `1/2^16383` and `(2^8192+1)/2^8192` do not either, and `2^8191/(2^8192-1)` does. The value is checked first, right after the nil check and before every code, so it wins over an invalid code, over a division by zero and over `ErrNotRational` (a value of 16 385 bits in `[pH]` is `ErrValueTooLarge`, not a float64 key). In `fhir`, `checkSystems` and `checkFinite` come before it, since they are checks of the quantity, and `Compare` checks both quantities before choosing the exact or the float64 path, so the result does not depend on the order of the operands. This error names the function (`ucum: ConvertRat: value is too large: …`) and is neither a `ConversionError` nor a `ValidationError`: `errors.As` does not find them, as with `ErrNilValue`. The two bounds are independent: a value of `MaxInputBits` bits converts with a code of any bound up to `MaxValueBits`.
 
 Measured on an Apple M4 Pro with Go 1.27 (`go run ./tools/costcodes`, output in [`docs/plans/evidence/024-2026-12-27-costcodes.txt`](docs/plans/evidence/024-2026-12-27-costcodes.txt)), every case that converts ends in under a second (the worst, `Multiply` of two 839-byte chains of `'12.''12.deg12.gon12`, in 0.4 to 0.7 s depending on the load of the machine) and every rejection of a code in milliseconds.
 
@@ -424,6 +428,7 @@ The lexer and parser are ports of [FHIR/Ucum-java](https://github.com/FHIR/Ucum-
 | Case-insensitive codes | kept as data (`CODE`, so `M` for metre), but the parser does not accept them | resolved through `NewCaseInsensitive` — see [The two vocabularies](#the-two-vocabularies) | `java-no-case-insensitive` (251) |
 | Square-bracket atoms with a solidus | the lexer ends `[m/s2/Hz^(1/2)]` at the first `/` and reports the unknown unit `[m` | read as the atom `ucum-essence.xml` defines | `java-lexer-bracket` (15) |
 | Syntax | accepts `""`, `m//s`, `m)` and `{a}{b}`, which the grammar of UCUM (§7, §10) and the official suite (case 1-103) reject | rejected | `java-accepts-invalid-syntax` (4) |
+| Zero and signed integers in place of a unit | accepts `0`, `0.g`, `-2` and `m.-2`, and fails on `g/0` only when it divides | syntax errors, as UCUM §8 asks for a positive integer | — (no case) |
 | Division | `convert(2.5, [bu_us], [pk_us])` returns 1.00; Java's own values for the two units give 9.9997 | 10, exactly | `java-decimal-shift` (1) |
 
 Where Java is ahead:

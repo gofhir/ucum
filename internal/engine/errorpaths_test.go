@@ -56,28 +56,28 @@ func TestErrorPathsNameTheOffendingCode(t *testing.T) {
 	}
 }
 
-// TestErrorPathsOnValidButUncanonicalizableCodes: "m/0" parses, so these paths
+// TestErrorPathsOnValidButUncanonicalizableCodes: "m/[zero]" parses, so these paths
 // fail during canonicalization rather than parsing — a different branch.
 func TestErrorPathsOnValidButUncanonicalizableCodes(t *testing.T) {
-	svc := newTestService(t)
+	svc := newTwoCodeService(t, false)
 	one := big.NewRat(1, 1)
 
-	if err := svc.Validate("m/0"); err != nil {
-		t.Fatalf(`Validate("m/0") should succeed: it is well-formed UCUM, got %v`, err)
+	if err := svc.Validate("m/[zero]"); err != nil {
+		t.Fatalf(`Validate("m/[zero]") should succeed: it is well-formed UCUM, got %v`, err)
 	}
 
 	cases := map[string]func() error{
-		"Canonical":          func() error { _, err := svc.Canonical(1, "m/0"); return err },
-		"Convert source":     func() error { _, err := svc.Convert(1, "m/0", "m"); return err },
-		"Convert target":     func() error { _, err := svc.Convert(1, "m", "m/0"); return err },
-		"ConvertRat source":  func() error { _, err := svc.ConvertRat(one, "m/0", "m"); return err },
-		"ConvertRat target":  func() error { _, err := svc.ConvertRat(one, "m", "m/0"); return err },
-		"ConversionFactor":   func() error { _, err := svc.ConversionFactor("m/0", "m"); return err },
-		"CanonicalRat":       func() error { _, err := svc.CanonicalRat(one, "m/0"); return err },
-		"IsComparable":       func() error { _, err := svc.IsComparable("m/0", "m"); return err },
-		"Multiply":           func() error { _, err := svc.Multiply(Pair{1, "m/0"}, Pair{1, "m"}); return err },
-		"Divide":             func() error { _, err := svc.Divide(Pair{1, "m"}, Pair{1, "m/0"}); return err },
-		"ValidateInProperty": func() error { return svc.ValidateInProperty("m/0", "length") },
+		"Canonical":          func() error { _, err := svc.Canonical(1, "m/[zero]"); return err },
+		"Convert source":     func() error { _, err := svc.Convert(1, "m/[zero]", "m"); return err },
+		"Convert target":     func() error { _, err := svc.Convert(1, "m", "m/[zero]"); return err },
+		"ConvertRat source":  func() error { _, err := svc.ConvertRat(one, "m/[zero]", "m"); return err },
+		"ConvertRat target":  func() error { _, err := svc.ConvertRat(one, "m", "m/[zero]"); return err },
+		"ConversionFactor":   func() error { _, err := svc.ConversionFactor("m/[zero]", "m"); return err },
+		"CanonicalRat":       func() error { _, err := svc.CanonicalRat(one, "m/[zero]"); return err },
+		"IsComparable":       func() error { _, err := svc.IsComparable("m/[zero]", "m"); return err },
+		"Multiply":           func() error { _, err := svc.Multiply(Pair{1, "m/[zero]"}, Pair{1, "m"}); return err },
+		"Divide":             func() error { _, err := svc.Divide(Pair{1, "m"}, Pair{1, "m/[zero]"}); return err },
+		"ValidateInProperty": func() error { return svc.ValidateInProperty("m/[zero]", "length") },
 	}
 	for name, call := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -86,8 +86,8 @@ func TestErrorPathsOnValidButUncanonicalizableCodes(t *testing.T) {
 					t.Fatalf("panicked on a zero divisor: %v", r)
 				}
 			}()
-			if err := call(); err == nil {
-				t.Error("no error for a code that cannot be canonicalized")
+			if err := call(); !errors.Is(err, ucumerr.ErrDivisionByZero) {
+				t.Errorf("err = %v, want ErrDivisionByZero", err)
 			}
 		})
 	}
@@ -96,7 +96,7 @@ func TestErrorPathsOnValidButUncanonicalizableCodes(t *testing.T) {
 // TestConvertRatRejectsIncomparableAndZero covers the two guards that sit between
 // parsing and arithmetic.
 func TestConvertRatRejectsIncomparableAndZero(t *testing.T) {
-	svc := newTestService(t)
+	svc := newTwoCodeService(t, false)
 	one := big.NewRat(1, 1)
 
 	_, err := svc.ConvertRat(one, "m", "s")
@@ -111,11 +111,11 @@ func TestConvertRatRejectsIncomparableAndZero(t *testing.T) {
 		t.Errorf("error does not say the units are not comparable: %v", err)
 	}
 
-	if _, err := svc.ConvertRat(one, "1", "0"); err == nil {
-		t.Error(`ConvertRat(1, "1", "0") = nil error, want an error for a zero divisor`)
+	if _, err := svc.ConvertRat(one, "1", "[zero]"); !errors.Is(err, ucumerr.ErrDivisionByZero) {
+		t.Errorf(`ConvertRat(1, "1", "[zero]") = %v, want ErrDivisionByZero`, err)
 	}
-	if _, err := svc.ConversionFactor("1", "0"); err == nil {
-		t.Error(`ConversionFactor("1", "0") = nil error, want an error for a zero divisor`)
+	if _, err := svc.ConversionFactor("1", "[zero]"); !errors.Is(err, ucumerr.ErrDivisionByZero) {
+		t.Errorf(`ConversionFactor("1", "[zero]") = %v, want ErrDivisionByZero`, err)
 	}
 }
 

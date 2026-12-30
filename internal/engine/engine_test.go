@@ -218,11 +218,8 @@ func TestServiceMultiply(t *testing.T) {
 // TestNoPanicOnZeroDivisor covers codes that are syntactically valid but divide
 // by a zero factor. They must return an error, never panic.
 func TestNoPanicOnZeroDivisor(t *testing.T) {
-	svc, err := New(nil, false)
-	if err != nil {
-		t.Fatal(err)
-	}
-	codes := []string{"m/0", "0/0", "1/0", "m/0.s", "kg/(0.m)"}
+	svc := newTwoCodeService(t, false)
+	codes := []string{"m/[zero]", "[zero]/[zero]", "1/[zero]", "m/[zero].s", "kg/([zero].m)"}
 	for _, code := range codes {
 		t.Run(code, func(t *testing.T) {
 			defer func() {
@@ -231,45 +228,39 @@ func TestNoPanicOnZeroDivisor(t *testing.T) {
 				}
 			}()
 			if verr := svc.Validate(code); verr != nil {
-				t.Skipf("Validate(%q) rejects it up front: %v", code, verr)
+				t.Fatalf("Validate(%q) rejects it up front: %v", code, verr)
 			}
-			if _, err := svc.Canonical(1, code); err == nil {
-				t.Errorf("Canonical(1, %q) = nil error, want an error", code)
+			if _, err := svc.Canonical(1, code); !errors.Is(err, ucumerr.ErrDivisionByZero) {
+				t.Errorf("Canonical(1, %q) = %v, want ErrDivisionByZero", code, err)
 			}
 		})
 	}
 }
 
 func TestNoPanicOnZeroDivisorConvert(t *testing.T) {
-	svc, err := New(nil, false)
-	if err != nil {
-		t.Fatal(err)
-	}
+	svc := newTwoCodeService(t, false)
 	defer func() {
 		if r := recover(); r != nil {
 			t.Fatalf("Convert panicked: %v", r)
 		}
 	}()
-	if _, err := svc.Convert(1, "1", "0"); err == nil {
-		t.Error(`Convert(1, "1", "0") = nil error, want an error`)
+	if _, err := svc.Convert(1, "1", "[zero]"); !errors.Is(err, ucumerr.ErrDivisionByZero) {
+		t.Errorf(`Convert(1, "1", "[zero]") = %v, want ErrDivisionByZero`, err)
 	}
-	if _, err := svc.Convert(1, "m/0", "m"); err == nil {
-		t.Error(`Convert(1, "m/0", "m") = nil error, want an error`)
+	if _, err := svc.Convert(1, "m/[zero]", "m"); !errors.Is(err, ucumerr.ErrDivisionByZero) {
+		t.Errorf(`Convert(1, "m/[zero]", "m") = %v, want ErrDivisionByZero`, err)
 	}
 }
 
 func TestNoPanicOnZeroDivisorMultiply(t *testing.T) {
-	svc, err := New(nil, false)
-	if err != nil {
-		t.Fatal(err)
-	}
+	svc := newTwoCodeService(t, false)
 	defer func() {
 		if r := recover(); r != nil {
 			t.Fatalf("Multiply panicked: %v", r)
 		}
 	}()
-	if _, err := svc.Multiply(Pair{1, "m/0"}, Pair{1, "m"}); err == nil {
-		t.Error(`Multiply(1 "m/0", 1 m) = nil error, want an error`)
+	if _, err := svc.Multiply(Pair{1, "m/[zero]"}, Pair{1, "m"}); !errors.Is(err, ucumerr.ErrDivisionByZero) {
+		t.Errorf(`Multiply(1 "m/[zero]", 1 m) = %v, want ErrDivisionByZero`, err)
 	}
 }
 
@@ -552,13 +543,13 @@ func TestDivideExact(t *testing.T) {
 }
 
 func TestDivideByZero(t *testing.T) {
-	svc := newTestService(t)
+	svc := newTwoCodeService(t, false)
 	cases := []struct {
 		name   string
 		v1, v2 Pair
 	}{
 		{"zero value", Pair{1, "m"}, Pair{0, "s"}},
-		{"zero factor", Pair{1, "m"}, Pair{1, "0"}},
+		{"zero factor", Pair{1, "m"}, Pair{1, "[zero]"}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

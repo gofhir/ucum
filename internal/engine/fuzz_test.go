@@ -4,6 +4,7 @@ import (
 	"errors"
 	"math"
 	"math/big"
+	"regexp"
 	"testing"
 
 	"github.com/gofhir/ucum/v4/internal/expr"
@@ -39,11 +40,23 @@ func seedCorpus(t *testing.T) []string {
 	return codes
 }
 
+// maskedContent son las anotaciones y los corchetes, cuyo contenido no es
+// parte de la gramática de números.
+var maskedContent = regexp.MustCompile(`\{[^}]*\}|\[[^]]*\]`)
+
+// badInteger es un entero 0 o con signo en el lugar de una unidad: al comienzo
+// o después de «(», «/» o «.». Un exponente sigue a un símbolo y no calza.
+var badInteger = regexp.MustCompile(`(^|[(/.])([+-]|0+($|[)/.{]))`)
+
 // FuzzValidate checks that no input crashes the parser, and that a code the
 // parser accepts is one the rest of the service can handle: canonicalization
 // must not panic, must not hang, and must agree with itself.
 func FuzzValidate(f *testing.F) {
 	for _, code := range seedCorpus(&testing.T{}) {
+		f.Add(code)
+	}
+	// Plan 029: escalas no lineales y corchetes o anotaciones con dígitos.
+	for _, code := range []string{"2.B", "Cel2", "+2", "-2", "m{/.0/-2}", "[mu_0]"} {
 		f.Add(code)
 	}
 	svc, err := New(nil, false)
@@ -81,7 +94,18 @@ func FuzzValidate(f *testing.F) {
 			t.Fatalf("Validate(%q) accepted a curly brace inside another: §6■5 forbids nesting", code)
 		}
 
-		// Accepted. Canonicalization may still fail — "m/0" is well-formed and
+		// Un entero en el lugar de una unidad es positivo y sin signo (UCUM §8).
+		masked := maskedContent.ReplaceAllStringFunc(code, func(s string) string {
+			if s[0] == '{' {
+				return "{"
+			}
+			return "X"
+		})
+		if badInteger.MatchString(masked) {
+			t.Fatalf("Validate(%q) accepted a zero or signed integer as a factor", code)
+		}
+
+		// Accepted. Canonicalization may still fail — "Cel2" is well-formed and
 		// not canonicalizable — but only with an error, never a panic.
 		pair, err := svc.Canonical(1, code)
 		if err != nil {
@@ -98,16 +122,8 @@ func FuzzValidate(f *testing.F) {
 		// A unit is always comparable with itself, and converting to itself is
 		// the identity. These are the invariants a canonicalizer can break
 		// without anyone noticing.
-		//
-		// The one exception is a unit whose factor is zero — "0" and "m/0" are
-		// well-formed codes — where the conversion divides by that factor. There
-		// is no identity to preserve on a degenerate scale, so ucumerr.ErrDivisionByZero
-		// is the right answer rather than a broken invariant.
 		ok, err := svc.IsComparable(code, code)
 		if err != nil {
-			if errors.Is(err, ucumerr.ErrDivisionByZero) {
-				return
-			}
 			t.Fatalf("IsComparable(%q, %q): %v", code, code, err)
 		}
 		if !ok {
@@ -116,10 +132,18 @@ func FuzzValidate(f *testing.F) {
 
 		got, err := svc.Convert(1, code, code)
 		if err != nil {
-			if errors.Is(err, ucumerr.ErrDivisionByZero) {
-				return
-			}
 			t.Fatalf("Convert(1, %q, %q): %v", code, code, err)
+		}
+		// A linear unit converts to itself as exactly 1: a tolerance would let
+		// NaN pass.
+		if _, err := ex.ConversionFactor(code, code); !errors.Is(err, ErrNotLinear) {
+			if err != nil {
+				t.Fatalf("ConversionFactor(%q, %q): %v", code, code, err)
+			}
+			if got != 1 {
+				t.Fatalf("Convert(1, %q, %q) = %v, want 1: converting to itself is the identity", code, code, got)
+			}
+			return
 		}
 		// The identity only survives float64 where the scale has an exact
 		// rational form. On the logarithmic and trigonometric scales the round
@@ -132,7 +156,7 @@ func FuzzValidate(f *testing.F) {
 		if _, err := ex.ConvertRat(oneRat(), code, code); errors.Is(err, ErrNotRational) {
 			return
 		}
-		if math.Abs(got-1) > 1e-9 {
+		if !(math.Abs(got-1) <= 1e-9) {
 			t.Fatalf("Convert(1, %q, %q) = %v, want 1: converting to itself is the identity", code, code, got)
 		}
 	})

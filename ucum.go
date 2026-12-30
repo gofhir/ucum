@@ -24,6 +24,11 @@ type Service interface {
 	// ValidationError or a ConversionError; each side of Convert and
 	// IsComparable is bounded alone. It rejects some codes that would reduce to
 	// a small value, such as "'1000/'1000.'1000".
+	//
+	// An integer in place of a unit is positive and unsigned (UCUM §8), so "0",
+	// "m/0" and "m.-2" are syntax errors; only an exponent carries a sign. A
+	// code that divides by a unit a custom XML defines with value 0 is valid
+	// here and fails with ErrDivisionByZero when expanded.
 	Validate(code string) error
 	// ValidateInProperty reports whether code measures property. A compound code
 	// is judged against the definitions of the units that declare the property,

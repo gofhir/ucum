@@ -1,0 +1,45 @@
+Increment 029, 2026-12-30: the integer 0 used as a unit. All outputs below were executed.
+
+== gofhir/ucum v4.6.4
+code   Validate  Canonical(1, c)     Convert(5, c, c)
+0      ok        {0 1}               division by zero
+00     ok        {0 1}               division by zero
+0.g    ok        {0 g}               division by zero
+g/0    ok        division by zero    division by zero
+0{a}   ok        {0 1}               division by zero
+(0)    ok        {0 1}               division by zero
+01     ok        {1 1}               5
+01.g   ok        {1 g}               5
+m0     ok        {1 1}               5
+
+== Other libraries
+Ucum-java 1.0.10          0, 00, 0.g, g/0 validate; canonical 0, 0, "0 g", and "Attempt to divide ... by zero" for g/0
+@lhncbc/ucum-lhc 8.0.1    all four "valid"; convertUnitTo("0", 1, "1") = 1 and ("00", 1, "1") = 1: it reads 0 as 1
+fhirpath.js 5.2.0         1 'c' = 1 'c' is true for the four (it uses ucum-lhc)
+ucum (jmandel) 0.0.7      accepts the four; value 0, 0, 0, and null (JSON of a non-finite number) for g/0
+@atomic-ehr/ucum 0.2.5    accepts the four; magnitude 0, 0, 0, and null for g/0
+@octofhir/ucum-wasm 0.5.1 accepts 0, 00, 0.g with factor 0; validate("g/0") panics: "Division by zero"
+ucumvert 0.6.0 (Python)   rejects the four: "unexpected character '0'". It also rejects 01, 01.g and m0
+The eight accept 1 and 2 (this library included).
+Not executed: the HL7 validator (reported by the fhirpath session as accepting 0).
+
+== Real use
+Codes with system http://unitsofmeasure.org and a zero factor in the official FHIR examples:
+R4 4.0.1: 0 of 4402. R4B 4.3.0: 0 of 3369. R5 5.0.0: 0 of 2423.
+UcumFunctionalTests.xml: 0 of 573 cases.
+
+== Signed integers in place of a unit: -2, +2, m.-2, m/+2
+gofhir/ucum v4.6.4        accepts the four; Canonical(1, "-2") = {-2 1}, Canonical(1, "m.-2") = {-2 m}
+Ucum-java 1.0.10          accepts the four; -2, 2, "-2 m", "0.5 m"
+@octofhir/ucum-wasm 0.5.1 accepts -2 and m.-2 with factor 1; rejects +2 and m/+2
+@lhncbc/ucum-lhc 8.0.1, ucum (jmandel) 0.0.7, @atomic-ehr/ucum 0.2.5, ucumvert 0.6.0: reject the four
+Official FHIR examples (R4, R4B, R5) and UcumFunctionalTests.xml: no use.
+
+== Prototype (check in parseComp), complete suite
+Fail: TestZeroDivisorIsMatchableEverywhere, TestAliasedErrorsMatchThroughThePublicNames, TestNegZeroFactorIsCoherent,
+TestInputPrecedence, TestRejectedCodeOrder; fhir: TestTwoCodeErrorOrder, TestAddSubNotLinearWithoutExpanding; engine:
+TestDivideByZero/zero_factor, TestErrorPathsOnValidButUncanonicalizableCodes, TestTwoCodeErrorOrder(+CaseInsensitive),
+TestConversionFactorNotLinearWithoutExpanding, TestCombineNamesTheCodeThatFailsToParse, TestTwoCodeNamesTheFailingCode,
+TestUnitsOnlyExpansionMatchesFull; expr: TestComposerExactOutput. All of them use "m/0" or another zero factor as input.
+The Java comparisons, the official suite and the sweeps pass.
+(The prototype rejected 0 only; signs were not yet included.)

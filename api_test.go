@@ -52,10 +52,7 @@ func TestNewSatisfiesEveryDocumentedInterface(t *testing.T) {
 // comes from internal/ucumerr; a caller only ever names ucum.ValidationError, and
 // an alias is what makes those the same type rather than two.
 func TestAliasedErrorsMatchThroughThePublicNames(t *testing.T) {
-	svc, err := ucum.New()
-	if err != nil {
-		t.Fatal(err)
-	}
+	svc := nfLoad(t).svc
 
 	var ve *ucum.ValidationError
 	if !errors.As(svc.Validate("nope"), &ve) {
@@ -70,7 +67,7 @@ func TestAliasedErrorsMatchThroughThePublicNames(t *testing.T) {
 		t.Error("errors.As(**ucum.ConversionError) = false")
 	}
 
-	if _, err := svc.Canonical(1, "m/0"); !errors.Is(err, ucum.ErrDivisionByZero) {
+	if _, err := svc.Canonical(1, "m/[zero]"); !errors.Is(err, ucum.ErrDivisionByZero) {
 		t.Error("errors.Is(err, ucum.ErrDivisionByZero) = false")
 	}
 	if err := svc.Validate("m2000000000"); !errors.Is(err, ucum.ErrExponentTooLarge) {

@@ -98,10 +98,10 @@ func TestValueBoundFHIREdges(t *testing.T) {
 // §0a.9: el valor se chequea antes que los códigos, que ErrNotRational y que la
 // división por cero; Compare mira los dos operandos antes de elegir el camino.
 func TestValueBoundFHIRPrecedence(t *testing.T) {
-	c := newCmp(t)
+	c := nfComparator(t)
 	huge := new(big.Rat).SetInt(pow2(16383))
 	small := big.NewRat(1, 3)
-	for _, code := range []string{"m/", "m/0", "[pH]", "xyz", "Cel"} {
+	for _, code := range []string{"m/", "m/[zero]", "[pH]", "xyz", "Cel"} {
 		q := fhir.Quantity{Exact: huge, Code: code}
 		_, _, err := c.CanonicalKey(q)
 		tooLarge(t, "CanonicalKey "+code, err)
@@ -118,6 +118,9 @@ func TestValueBoundFHIRPrecedence(t *testing.T) {
 		tooLarge(t, "Compare (large and invalid first) "+code, err)
 	}
 	// Sin el valor grande cada código da su error: el chequeo no los tapa.
+	if _, _, err := c.CanonicalKey(fhir.Quantity{Exact: small, Code: "m/[zero]"}); !errors.Is(err, ucum.ErrDivisionByZero) {
+		t.Errorf("CanonicalKey(m/[zero]) = %v, want ErrDivisionByZero", err)
+	}
 	if _, err := c.Compare(fhir.Quantity{Exact: small, Code: "m/"}, fhir.Quantity{Exact: small, Code: "m"}); err == nil || errors.Is(err, ucum.ErrValueTooLarge) {
 		t.Errorf("Compare(m/) = %v, want the syntax error", err)
 	}

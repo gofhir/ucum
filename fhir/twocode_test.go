@@ -30,7 +30,7 @@ var twoCodeCases = []twoCodeCase{
 	{"xyz", false, hasText(`unknown unit "xyz"`)},
 	{"", false, hasText("UCUM expression is empty")},
 	{"m{", false, hasText("unterminated annotation")},
-	{"m/0", true, func(err error) bool { return errors.Is(err, ucum.ErrDivisionByZero) }},
+	{"m/[zero]", true, func(err error) bool { return errors.Is(err, ucum.ErrDivisionByZero) }},
 	{"Cel2", true, hasText("cannot carry an exponent")},
 	{"[pH]/m", true, hasText("is not on a linear scale")},
 	{"[cy_a]", true, hasText("definition cycle")},
@@ -42,7 +42,8 @@ func twoCodeComparator(t *testing.T) *Comparator {
 	if err != nil {
 		t.Fatal(err)
 	}
-	const extra = ` <unit Code="[cy_a]" CODE="[CY_A]" isMetric="no" class="dimless">
+	const extra = `<unit Code="[zero]" CODE="[ZERO]" isMetric="no"><name>zero</name><property>test</property><value Unit="1" UNIT="1" value="0"/></unit>
+ <unit Code="[cy_a]" CODE="[CY_A]" isMetric="no" class="dimless">
   <name>a</name><printSymbol>a</printSymbol><property>test</property>
   <value Unit="[cy_b]" UNIT="[CY_B]" value="1">a</value>
  </unit>
@@ -131,7 +132,7 @@ func TestTwoCodeErrorOrder(t *testing.T) {
 // Add y Sub deciden ErrNotLinear sin expandir el otro código.
 func TestAddSubNotLinearWithoutExpanding(t *testing.T) {
 	c := twoCodeComparator(t)
-	for _, codes := range [][2]string{{"Cel", "m/0"}, {"m/0", "Cel"}} {
+	for _, codes := range [][2]string{{"Cel", "m/[zero]"}, {"m/[zero]", "Cel"}} {
 		a, b := Quantity{Value: 1, Code: codes[0]}, Quantity{Value: 1, Code: codes[1]}
 		if _, err := c.Add(a, b); !errors.Is(err, ucum.ErrNotLinear) {
 			t.Errorf("Add(%q, %q) = %v, want ErrNotLinear", codes[0], codes[1], err)

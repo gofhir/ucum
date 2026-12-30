@@ -60,6 +60,7 @@ func nfAdditions() string {
  </prefix>
 `)
 	lin("[zero]", "0", "m")
+	lin("[z1]", "0", "1")
 	lin("[zK]", "0", "K")
 	fn("[zln]", "ln", "[zero]")
 	fn("[mln]", "ln", "m")
@@ -798,25 +799,26 @@ func TestNegNonLogSourceIntoLogDestination(t *testing.T) {
 	}
 }
 
-// Ronda 1, hallazgo 3: con un factor cero (la unidad "0") los resultados
-// cambiaron respecto de main, y los nuevos son los coherentes. 0 por cualquier
-// cosa es 0, así que Multiply(-800 Np, 1 "0") es 0 de unidad 1 (antes
-// ErrOutOfRange); el lg y el ln de 0 quedan fuera del dominio, como ya daba
-// Convert(-800, "0", "Np"), así que 1e-310 y 1e300 "0" → Np son ErrOutOfDomain
-// (antes ErrOutOfRange). Multiply(1e-200 m, 1e-200 "0") ya daba 0.
+// Ronda 1, hallazgo 3: con un factor cero (la unidad [z1], sin dimensión y de
+// valor 0) los resultados cambiaron respecto de main, y los nuevos son los
+// coherentes. 0 por cualquier cosa es 0, así que Multiply(-800 Np, 1 [z1]) es 0
+// de unidad 1 (antes ErrOutOfRange); el lg y el ln de 0 quedan fuera del
+// dominio, como ya daba Convert(-800, [z1], "Np"), así que 1e-310 y 1e300 [z1]
+// → Np son ErrOutOfDomain (antes ErrOutOfRange). Multiply(1e-200 m, 1e-200
+// [z1]) ya daba 0.
 func TestNegZeroFactorIsCoherent(t *testing.T) {
 	m := nfLoad(t)
-	p, err := m.svc.Multiply(ucum.Pair{Value: -800, Code: "Np"}, ucum.Pair{Value: 1, Code: "0"})
+	p, err := m.svc.Multiply(ucum.Pair{Value: -800, Code: "Np"}, ucum.Pair{Value: 1, Code: "[z1]"})
 	if err != nil || p.Value != 0 || p.Code != "1" {
-		t.Errorf("Multiply(-800 Np, 1 0) = (%v, %v), want 0 of unit 1", p, err)
+		t.Errorf("Multiply(-800 Np, 1 [z1]) = (%v, %v), want 0 of unit 1", p, err)
 	}
-	p, err = m.svc.Multiply(ucum.Pair{Value: 1e-200, Code: "m"}, ucum.Pair{Value: 1e-200, Code: "0"})
+	p, err = m.svc.Multiply(ucum.Pair{Value: 1e-200, Code: "m"}, ucum.Pair{Value: 1e-200, Code: "[z1]"})
 	if err != nil || p.Value != 0 || p.Code != "m" {
-		t.Errorf("Multiply(1e-200 m, 1e-200 0) = (%v, %v), want 0 m", p, err)
+		t.Errorf("Multiply(1e-200 m, 1e-200 [z1]) = (%v, %v), want 0 m", p, err)
 	}
 	for _, v := range []float64{-800, 1e-310, 1e300} {
-		got, err := m.svc.Convert(v, "0", "Np")
-		nfWantDomain(t, fmt.Sprintf("Convert(%v 0 to Np)", v), got, err)
+		got, err := m.svc.Convert(v, "[z1]", "Np")
+		nfWantDomain(t, fmt.Sprintf("Convert(%v [z1] to Np)", v), got, err)
 	}
 }
 

@@ -15,11 +15,12 @@ import (
 // análisis del segundo, expansión del primero, expansión del segundo.
 //
 // El orden se prueba por la identidad del error: un primer código que solo
-// falla al expandirse (m/0, Cel2) daría su error, y no el del segundo, si se
+// falla al expandirse (m/[zero], Cel2) daría su error, y no el del segundo, si se
 // expandiera antes de analizar el segundo. Los esperados salen de esa regla,
 // no de correr el código.
 
-// twoCodeCycleXML agrega al XML oficial dos unidades que se definen una a otra.
+// twoCodeCycleXML agrega al XML oficial dos unidades que se definen una a otra
+// y una de valor 0.
 func twoCodeCycleXML(t testing.TB) string {
 	t.Helper()
 	raw, err := os.ReadFile(essenceFile)
@@ -35,7 +36,8 @@ func twoCodeCycleXML(t testing.TB) string {
   <value Unit="[cy_a]" UNIT="[CY_A]" value="1">b</value>
  </unit>
 `
-	return strings.Replace(string(raw), "</root>", extra+"</root>", 1)
+	// [zero], sin dimensión y de valor 0, para que m/[zero] divida por cero.
+	return strings.Replace(string(raw), "</root>", extra+probeUnit("[zero]", "1", "0")+"</root>", 1)
 }
 
 func newTwoCodeService(t testing.TB, insensitive bool) *Service {
@@ -63,7 +65,7 @@ var twoCodeCases = []twoCodeCase{
 	{"xyz", false, hasText(`unknown unit "xyz"`)},
 	{"", false, hasText("UCUM expression is empty")},
 	{"m{", false, hasText("unterminated annotation")},
-	{"m/0", true, func(err error) bool { return errors.Is(err, ucumerr.ErrDivisionByZero) }},
+	{"m/[zero]", true, func(err error) bool { return errors.Is(err, ucumerr.ErrDivisionByZero) }},
 	{"Cel2", true, hasText("cannot carry an exponent")},
 	{"[pH]/m", true, hasText("is not on a linear scale")},
 	{"[cy_a]", true, hasText("definition cycle")},
@@ -142,7 +144,7 @@ func TestTwoCodeErrorOrder(t *testing.T) {
 // ConversionFactor decide ErrNotLinear con los AST, sin expandir el otro código.
 func TestConversionFactorNotLinearWithoutExpanding(t *testing.T) {
 	svc := newTwoCodeService(t, false)
-	for _, c := range [][2]string{{"Cel", "m/0"}, {"m/0", "Cel"}, {"Cel", "[cy_a]"}, {"[cy_a]", "Cel"}} {
+	for _, c := range [][2]string{{"Cel", "m/[zero]"}, {"m/[zero]", "Cel"}, {"Cel", "[cy_a]"}, {"[cy_a]", "Cel"}} {
 		_, err := svc.ConversionFactor(c[0], c[1])
 		if !errors.Is(err, ErrNotLinear) {
 			t.Errorf("ConversionFactor(%q, %q) = %v, want ErrNotLinear", c[0], c[1], err)
@@ -162,7 +164,7 @@ func TestConversionFactorNotLinearWithoutExpanding(t *testing.T) {
 func TestCombineNamesTheCodeThatFailsToParse(t *testing.T) {
 	svc := newTwoCodeService(t, false)
 	for _, e := range twoCodeEntries()[2:4] {
-		for _, c := range [][2]string{{"m/0", "m/"}, {"Cel2", "xyz"}, {"[pH]/m", "m{"}} {
+		for _, c := range [][2]string{{"m/[zero]", "m/"}, {"Cel2", "xyz"}, {"[pH]/m", "m{"}} {
 			err := e.call(svc, c[0], c[1])
 			var ve *ucumerr.ValidationError
 			if !errors.As(err, &ve) || ve.Code != c[1] {
@@ -183,13 +185,13 @@ func TestConvertRatNilBeforeParse(t *testing.T) {
 // El servicio que ignora mayúsculas sigue la misma regla.
 func TestTwoCodeErrorOrderCaseInsensitive(t *testing.T) {
 	svc := newTwoCodeService(t, true)
-	_, err := svc.IsComparable("m/0", "M/")
+	_, err := svc.IsComparable("m/[zero]", "M/")
 	if err == nil || !strings.Contains(err.Error(), "unexpected end of expression") {
-		t.Errorf("IsComparable(m/0, M/) = %v, want the parse error of M/", err)
+		t.Errorf("IsComparable(m/[zero], M/) = %v, want the parse error of M/", err)
 	}
-	_, err = svc.IsComparable("M/0", "m/0")
+	_, err = svc.IsComparable("M/[ZERO]", "m/[zero]")
 	if !errors.Is(err, ucumerr.ErrDivisionByZero) {
-		t.Errorf("IsComparable(M/0, m/0) = %v, want division by zero", err)
+		t.Errorf("IsComparable(M/[ZERO], m/[zero]) = %v, want division by zero", err)
 	}
 }
 

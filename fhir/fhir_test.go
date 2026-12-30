@@ -486,25 +486,22 @@ func TestComparatorErrorPaths(t *testing.T) {
 	}
 }
 
-// TestComparatorRejectsUncanonicalizable: "m/0" parses but cannot be
+// TestComparatorRejectsUncanonicalizable: "m/[zero]" parses but cannot be
 // canonicalized, so these fail later than a parse error and must not panic.
 func TestComparatorRejectsUncanonicalizable(t *testing.T) {
-	c, err := fhir.NewComparator()
-	if err != nil {
-		t.Fatal(err)
-	}
-	zero := fhir.Quantity{Value: 1, Code: "m/0"}
+	c := nfComparator(t)
+	zero := fhir.Quantity{Value: 1, Code: "m/[zero]"}
 	good := fhir.Quantity{Value: 1, Code: "m"}
 	defer func() {
 		if r := recover(); r != nil {
 			t.Fatalf("panicked on a zero divisor: %v", r)
 		}
 	}()
-	if _, err := c.Compare(zero, good); err == nil {
-		t.Error("Compare with a zero divisor = nil error, want an error")
+	if _, err := c.Compare(zero, good); !errors.Is(err, ucum.ErrDivisionByZero) {
+		t.Errorf("Compare with a zero divisor = %v, want ErrDivisionByZero", err)
 	}
-	if _, _, err := c.CanonicalKey(zero); err == nil {
-		t.Error("CanonicalKey with a zero divisor = nil error, want an error")
+	if _, _, err := c.CanonicalKey(zero); !errors.Is(err, ucum.ErrDivisionByZero) {
+		t.Errorf("CanonicalKey with a zero divisor = %v, want ErrDivisionByZero", err)
 	}
 }
 

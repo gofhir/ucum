@@ -188,7 +188,8 @@ func (s *Service) Convert(value float64, from, to string) (float64, error) {
 		return 0, err
 	}
 
-	// A zero destination factor ("0", "m/0" cancels to it) would divide by zero.
+	// A zero destination factor (a unit a custom XML defines with value 0) would
+	// divide by zero.
 	if dstCan.Value.IsZero() {
 		return 0, ucumerr.Conversion(from, to, ucumerr.ErrDivisionByZero)
 	}
