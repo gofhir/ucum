@@ -1,5 +1,12 @@
 # Changelog
 
+## [4.6.4](https://github.com/gofhir/ucum/compare/v4.6.3...v4.6.4) (2026-12-30)
+
+
+### Bug Fixes
+
+* describe a property by its units, not by their codes ([323f3d4](https://github.com/gofhir/ucum/commit/323f3d445f1a6a5c493e733a176ade451d74a51b))
+
 ## [4.6.3](https://github.com/gofhir/ucum/compare/v4.6.2...v4.6.3) (2026-12-29)
 
 
