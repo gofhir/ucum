@@ -10,7 +10,8 @@
 (docs/plans/013-sqrt-negative.md, §5) y 023
 (docs/plans/023-strict-xml-values.md, §6) y 019
 (docs/plans/019-exact-cost.md, 3e) y 029
-(docs/plans/029-positive-integer.md, §4.7).
+(docs/plans/029-positive-integer.md, §4.7) y 030
+(docs/plans/030-prefix-before-bracket.md, §4.5).
 
 Cada mutación se aplica en una copia del repo y se corre el test indicado.
 "kill" exige que el test falle; "survive" exige que pase, para las que
@@ -104,6 +105,8 @@ ON_AMD64 = "kill" if GOARCH == "amd64" else "survive"
 
 PARSER = "internal/expr/parser.go"
 POSITIVE_TESTS = "^TestPositiveInteger"
+PREFIX_TESTS = "^TestPrefixBeforeBracket"
+EXHAUSTIVE_TESTS = "^TestLongestPrefixExhaustive$"
 SIGN_CHECK = "if tok[0] == '+' || tok[0] == '-' {"
 EXPONENT_BOUND = "if n > ucumerr.MaxExponent || n < -ucumerr.MaxExponent {"
 
@@ -1752,6 +1755,56 @@ MUTATIONS = [
      [(PARSER, '\t"strings"\n', '\t"strconv"\n\t"strings"\n'),
       (PARSER, "\n\t}\n\tn, err := lex.getTokenAsInt()", "\n\t}\n\tv, err := strconv.ParseInt(lex.getToken(), 0, 0)\n\tn := int(v)")],
      POSITIVE_TESTS, "kill", "./", False),
+    # Plan 030.
+    ("K462", "The shortest prefix is tried first",
+     [(PARSER, "len(p.prefixCode(sorted[i])) > len(p.prefixCode(sorted[j]))", "len(p.prefixCode(sorted[i])) < len(p.prefixCode(sorted[j]))")],
+     PREFIX_TESTS, "kill", "./", False),
+    ("K463", "The prefixes are tried in the order of the XML",
+     [(PARSER, "for _, pfx := range p.sortedPrefixes {", "for _, pfx := range p.model.Prefixes {")],
+     PREFIX_TESTS, "kill", "./", False),
+    ("K464", "The case-sensitive length orders the case-insensitive prefixes",
+     [(PARSER, "len(p.prefixCode(sorted[i])) > len(p.prefixCode(sorted[j]))", "len(sorted[i].Code) > len(sorted[j].Code)")],
+     PREFIX_TESTS, "kill", "./", False),
+    ("K465", "The remainder of a prefix need not be metric",
+     [(PARSER, "if u != nil && (u.IsMetric || u.IsBase) {", "if u != nil {")],
+     EXHAUSTIVE_TESTS, "kill", "./internal/expr", False),
+    ("K466", "The whole code as an atom wins over a prefix",
+     [(PARSER, "(*model.Unit, *model.Prefix) {\n", "(*model.Unit, *model.Prefix) {\n\tif u := p.lookupUnit(code); u != nil {\n\t\treturn u, nil\n\t}\n")],
+     PREFIX_TESTS, "kill", "./", False),
+    ("K467", "Two prefixes are accepted",
+     [(PARSER, "u := p.lookupUnit(code[len(p.prefixCode(pfx)):])\n", "rest := code[len(p.prefixCode(pfx)):]\n\t\tu := p.lookupUnit(rest)\n\t\tfor _, q := range p.sortedPrefixes {\n\t\t\tif u == nil && p.startsWithPrefix(rest, q) {\n\t\t\t\tu = p.lookupUnit(rest[len(p.prefixCode(q)):])\n\t\t\t}\n\t\t}\n")],
+     EXHAUSTIVE_TESTS, "kill", "./internal/expr", False),
+    ("K468", "The bracket is not joined to the symbol",
+     [(PARSER, "if lex.getType() == tokenSymbol && strings.HasPrefix(", "if false && lex.getType() == tokenSymbol && strings.HasPrefix(")],
+     PREFIX_TESTS, "kill", "./", False),
+    ("K469", "A lexical error after the bracket is lost",
+     [(PARSER, "code = lex.source[start:lex.index]\n\t\tif err := lex.consume(); err != nil {\n\t\t\treturn nil, err\n\t\t}\n", "code = lex.source[start:lex.index]\n\t\t_ = lex.consume()\n")],
+     PREFIX_TESTS, "kill", "./", False),
+    ("K470", "The exponent is lost",
+     [(PARSER, "Exponent: exp}, nil", "Exponent: max(min(exp, 1), 1)}, nil")],
+     PREFIX_TESTS, "kill", "./", False),
+    ("K471", "The sign of the exponent is lost",
+     [(PARSER, "Exponent: exp}, nil", "Exponent: max(exp, -exp)}, nil")],
+     PREFIX_TESTS, "kill", "./", False),
+    ("K472", "A case-insensitive prefix must match the case",
+     [(PARSER, "return strings.EqualFold(tok[:len(code)], code)", "return strings.HasPrefix(tok, code)")],
+     PREFIX_TESTS, "kill", "./", False),
+    ("K473", "Only the input is folded to upper case",
+     [(PARSER, "return strings.EqualFold(tok[:len(code)], code)", "return strings.ToUpper(tok[:len(code)]) == code")],
+     PREFIX_TESTS, "kill", "./", False),
+    ("K474", "The bracket is recognized by its end",
+     [(PARSER, 'strings.HasPrefix(lex.getToken(), "[")', 'strings.HasSuffix(lex.getToken(), "]")')],
+     PREFIX_TESTS, "kill", "./", False),
+    ("K475", "The unknown unit error points after the symbol",
+     [(PARSER, 'ucumerr.At(start, "unknown unit', 'ucumerr.At(start+len(code), "unknown unit')],
+     PREFIX_TESTS, "kill", "./", False),
+    # Ronda 1 del code review.
+    ("K476", "The case-insensitive length orders the case-sensitive prefixes",
+     [(PARSER, "len(p.prefixCode(sorted[i])) > len(p.prefixCode(sorted[j]))", "len(sorted[i].CodeCI) > len(sorted[j].CodeCI)")],
+     PREFIX_TESTS, "kill", "./", False),
+    ("K477", "The lexical error after the bracket points at the token",
+     [(PARSER, "code = lex.source[start:lex.index]\n\t\tif err := lex.consume(); err != nil {\n\t\t\treturn nil, err\n", "code = lex.source[start:lex.index]\n\t\tif err := lex.consume(); err != nil {\n\t\t\treturn nil, ucumerr.At(lex.position(), \"%v\", err)\n")],
+     PREFIX_TESTS, "kill", "./", False),
 ]
 
 def reseal(work):

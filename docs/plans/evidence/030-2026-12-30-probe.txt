@@ -1,0 +1,23 @@
+Comparación exhaustiva (v4.6.5): cada átomo oficial solo, con un prefijo y con dos, contra la regla de UCUM §4 ■4
+calculada aparte (el prefijo más largo cuyo resto es una unidad métrica).
+
+vocabulario                átomos  prefijos  cadenas   diferencias
+con mayúsculas (c/s)       312     24        187 097   0
+sin mayúsculas (c/i)       310     24        185 654   42
+
+Las 42: MA (mega), DA (deca) y PT (peta) con [C] [H] [K] [EPS_0] [MU_0] [E] [M_E] [M_P] [GC] [G] [LY] [RAD] [REM] [IU].
+Todas se rechazan. Ninguna cadena tiene más de una lectura posible. Con el prototipo: 0 diferencias en los dos.
+
+v4.6.5, c/i
+  K[IU]     1000 [iU]
+  MA[IU]    parse "MA[IU]": unexpected token "[IU]" at end of expression (posición 2)
+  MAM[H2O]  9.80665e+12 g.m-1.s-2
+v4.6.5, XML propio con [leaf] = 1 m y a[leaf] = 1 s, métricas, c/s
+  da[leaf]  0.1 s        (prototipo: 10 m)
+  d[leaf]   0.1 m        a[leaf] 1e-18 m        daa[leaf] 10 s
+
+Librerías, ejecutadas:
+  Ucum-java 1.0.10     da[leaf] con el mismo XML: 10 m. M[IU], da[IU], dam[H2O]: bien. No tiene c/i (MA[IU] se rechaza).
+  ucum-lhc 8.0.1       M[IU], da[IU], dam[H2O]: válidos. MA[IU], K[IU]: no válidos (no tiene c/i).
+  jmandel ucum 0.0.7   ídem.
+  ucumvert 0.6.0       ídem.

@@ -247,6 +247,8 @@ A code cannot write a zero divisor: `Validate("m/0")` rejects it, because an int
 
 Codes stored by an earlier version may no longer be read: it accepted `0` and signed integers in place of a unit, and could compose them (`Multiply` of `-2.m` by `s` gave `-2.m.s`). A custom XML whose definition uses one of them fails when that unit is expanded, and a property loses that unit; an arbitrary unit and a tangent do not change, since that part of their definition is not read.
 
+Before a bracket, a prefix now follows the longest-prefix rule of §4 ■4 as everywhere else, so the case-insensitive `MA[IU]` (mega-international unit) is read. With a custom XML where a code had two readings, that code, or a stored code built with it, can now change value: with a metric `[leaf]` and `a[leaf]`, `da[leaf]` was a deci-`a[leaf]` and is a deka-`[leaf]`.
+
 ### Bounds
 
 UCUM states no limit on the size of a code, because it describes a notation rather than an implementation. One that takes codes from the network needs limits anyway: without them a short string exhausts the process. `"m2000000000"` spent minutes building an integer of billions of digits, and two hundred nested parentheses crashed canonicalization with a Go stack overflow, which `recover` cannot catch.

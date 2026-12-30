@@ -46,7 +46,8 @@ type Service interface {
 	// or a value that is not finite, gives the result in canonical units, and so
 	// does a result that is zero, subnormal or infinite as a float64 in the
 	// operands' units while its exact value is not zero, or whose composed code
-	// would have an exponent beyond what a code can hold.
+	// would have an exponent beyond what a code can hold, or would be read as a
+	// unit of another dimension (possible only with a custom XML).
 	//
 	// Each operand is bounded by MaxValueBits, and the code composed for the
 	// result by twice that, since merging two prefixes of the same atom can build
