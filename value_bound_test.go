@@ -109,15 +109,15 @@ func TestInputAtTheLimitWithALargeCode(t *testing.T) {
 }
 
 // §0a.9: la precedencia. Un valor de 16 385 bits con un código inválido, con
-// m/0 y con [pH] da ErrValueTooLarge: el valor se chequea justo después de nil.
+// m/[zero] y con [pH] da ErrValueTooLarge: el valor se chequea justo después de nil.
 func TestInputPrecedence(t *testing.T) {
-	svc := exactService(t)
+	svc := nfLoad(t).exact
 	big1 := new(big.Rat).SetInt(pow2(16383)) // 16 385 bits.
 	cases := []struct{ name, from, to string }{
 		{"invalid code", "m/", "m"},
 		{"invalid second code", "m", "m/"},
-		{"division by zero", "m/0", "m"},
-		{"zero destination", "m", "m/0"},
+		{"division by zero", "m/[zero]", "m"},
+		{"zero destination", "m", "m/[zero]"},
 		{"logarithmic destination", "1", "[pH]"},
 		{"logarithmic source", "[pH]", "1"},
 		{"not comparable", "m", "s"},
@@ -137,8 +137,8 @@ func TestInputPrecedence(t *testing.T) {
 	}
 	// Sin el valor grande, cada código da su error de siempre.
 	small := big.NewRat(1, 1)
-	if _, err := svc.ConvertRat(small, "m/0", "m"); !errors.Is(err, ucum.ErrDivisionByZero) {
-		t.Errorf("ConvertRat(1, m/0, m) error = %v, want ErrDivisionByZero", err)
+	if _, err := svc.ConvertRat(small, "m/[zero]", "m"); !errors.Is(err, ucum.ErrDivisionByZero) {
+		t.Errorf("ConvertRat(1, m/[zero], m) error = %v, want ErrDivisionByZero", err)
 	}
 	if _, err := svc.CanonicalRat(small, "[pH]"); !errors.Is(err, ucum.ErrNotRational) {
 		t.Errorf("CanonicalRat(1, [pH]) error = %v, want ErrNotRational", err)
@@ -233,7 +233,7 @@ func TestEachSideOfAPairIsBoundedAlone(t *testing.T) {
 // §3.2: el orden. Un código inválido en el otro lado gana, y ErrNotLinear de
 // ConversionFactor se decide antes del tope.
 func TestRejectedCodeOrder(t *testing.T) {
-	svc := exactService(t)
+	svc := nfLoad(t).exact
 	big3 := "'1000.'1000.'1000"
 	if _, err := svc.Convert(1, big3, "m/"); err == nil || errors.Is(err, ucum.ErrValueTooLarge) {
 		t.Errorf("Convert(big, m/) = %v, want the syntax error of the second code", err)
@@ -246,8 +246,8 @@ func TestRejectedCodeOrder(t *testing.T) {
 	}
 	// El primero se expande antes que el segundo: gana su tope.
 	two := "Ym1000.Ym1000.Ym1000.Ym1000.Ym1000.Ym1000.Ym1000.Ym1000.Ym1000.Ym1000.Ym1000.Ym1000.Ym1000.Ym1000"
-	if _, err := svc.Convert(1, big3, "m/0"); !errors.Is(err, ucum.ErrValueTooLarge) {
-		t.Errorf("Convert(big, m/0) = %v, want the bound of the first code", err)
+	if _, err := svc.Convert(1, big3, "m/[zero]"); !errors.Is(err, ucum.ErrValueTooLarge) {
+		t.Errorf("Convert(big, m/[zero]) = %v, want the bound of the first code", err)
 	}
 	if _, err := svc.IsComparable(two, big3); !errors.Is(err, ucum.ErrValueTooLarge) {
 		t.Errorf("IsComparable(14 Ym1000 = 1.16M, big) = %v, want ErrValueTooLarge", err)

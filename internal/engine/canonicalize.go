@@ -427,7 +427,7 @@ func multiplyCanonicals(left, right *model.Canonical) (*model.Canonical, error) 
 	return &model.Canonical{Value: left.Value.Mul(right.Value), Units: units}, nil
 }
 func divideCanonicals(left, right *model.Canonical) (*model.Canonical, error) {
-	// A zero factor is syntactically valid ("m/0"), so the divisor has to be
+	// A custom XML can define a unit with value 0, so the divisor has to be
 	// checked here rather than left to big.Rat, which panics.
 	if right.Value.IsZero() {
 		return nil, ucumerr.ErrDivisionByZero

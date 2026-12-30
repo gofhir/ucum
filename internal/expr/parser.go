@@ -222,12 +222,22 @@ func (p *Parser) parseTerm(lex *lexer, depth int) (*Term, error) {
 func (p *Parser) parseComp(lex *lexer, depth int) (Component, error) {
 	switch lex.getType() {
 	case tokenNumber:
+		tok, start := lex.getToken(), lex.position()
 		n, err := lex.getTokenAsInt()
 		if err != nil {
 			return nil, err
 		}
 		if err := lex.consume(); err != nil {
 			return nil, err
+		}
+		// Se comprueba después de consumir el número, para que el error léxico
+		// que le sigue («0{») conserve su precedencia. UCUM §8 ■2 pide solo
+		// dígitos, y §8 ■1 un entero positivo.
+		if tok[0] == '+' || tok[0] == '-' {
+			return nil, ucumerr.At(start, "only an exponent may carry a sign")
+		}
+		if n == 0 {
+			return nil, ucumerr.At(start, "a factor must be a positive integer")
 		}
 		return &Factor{Value: n}, nil
 

@@ -149,6 +149,23 @@ var productSeeds = []string{
 	"Cel", "[degF]", "Cel/min", "[pH]", "[IU]", "[IU]/L", "m-3", "s-1",
 }
 
+// zeroUnitService agrega al XML oficial [z1], sin dimensión y de valor 0.
+func zeroUnitService(t testing.TB) *Service {
+	t.Helper()
+	return boundService(t, probeUnit("[z1]", "1", "0"))
+}
+
+// L es dm3, así que L700.aL es m2100 por m3; por la unidad [z1], que vale 0, da
+// 0 m2103. Usa el mismo servicio que FuzzProductUnits, que deriva su esperado
+// del XML y no notaría que [z1] dejara de valer 0.
+func TestProductByAUnitOfValueZero(t *testing.T) {
+	svc := zeroUnitService(t)
+	got, err := svc.Multiply(Pair{0.5833333333333334, "L700.aL"}, Pair{0.25, "[z1]"})
+	if err != nil || got.Value != 0 || got.Code != "m2103" {
+		t.Errorf("Multiply(L700.aL, [z1]) = (%v, %v), want 0 m2103", got, err)
+	}
+}
+
 // FuzzProductUnits states the property the result unit must keep: whatever unit
 // Multiply and Divide write the result in, it is the same quantity as the
 // canonical result — commensurable with it, and equal in value once converted.
@@ -158,10 +175,10 @@ func FuzzProductUnits(f *testing.F) {
 			f.Add(a, b, 3.5, 0.25)
 		}
 	}
-	svc, err := New(nil, false)
-	if err != nil {
-		f.Fatal(err)
-	}
+	// [z1] es un factor sin dimensión de valor 0, que ningún código oficial
+	// puede escribir (UCUM §8 ■1). Con L700.aL da 0 m2103.
+	f.Add("L700.aL", "[z1]", 0.5833333333333334, 0.25)
+	svc := zeroUnitService(f)
 
 	f.Fuzz(func(t *testing.T, code1, code2 string, v1, v2 float64) {
 		r1, r2 := decimal.RatFromFloat(v1), decimal.RatFromFloat(v2)

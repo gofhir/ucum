@@ -89,7 +89,7 @@ func TestUnitsOnlyExpansionMatchesFull(t *testing.T) {
 					}})
 				}
 				if custom {
-					for _, code := range []string{"qam", "m/0", "m.B[W]", "m1393", "[wide]199", "[zero]0", "[zero]-1", "0.m", "[zero].Cel"} {
+					for _, code := range []string{"qam", "m/[zero]", "m.B[W]", "m1393", "[wide]199", "[zero]0", "[zero]-1", "[zero].m", "[zero].Cel"} {
 						cases = append(cases, expansion{"text " + code, func(s *Service, mode expansionMode) (*model.Canonical, error) {
 							return s.canonicalOfDefinition(code, mode)
 						}})
@@ -111,6 +111,10 @@ func TestUnitsOnlyExpansionMatchesFull(t *testing.T) {
 					forms[c.name] = dimensionKey(want)
 					if f := dimensionKey(got); f != forms[c.name] {
 						t.Errorf("%s: units only gives %q, full gives %q", c.name, f, forms[c.name])
+					}
+					// Dos errores iguales no bastan: este código se expande a 0.
+					if c.name == "text [zero].m" && want.Value.Rat().Sign() != 0 {
+						t.Errorf("%s: the value is %s, want 0", c.name, want.Value.Rat().RatString())
 					}
 					// El valor es 0 si el completo lo es, y 1 si no.
 					one := big.NewRat(int64(want.Value.Rat().Sign()*want.Value.Rat().Sign()), 1)
@@ -136,7 +140,7 @@ func TestUnitsOnlyExpansionMatchesFull(t *testing.T) {
 				// Que el XML propio pruebe lo que dice probar.
 				for code, target := range map[string]error{
 					"[over]": ucumerr.ErrValueTooLarge, "[zeroDiv]": ucumerr.ErrDivisionByZero,
-					"[zeroNeg]": ucumerr.ErrDivisionByZero, "text m/0": ucumerr.ErrDivisionByZero,
+					"[zeroNeg]": ucumerr.ErrDivisionByZero, "text m/[zero]": ucumerr.ErrDivisionByZero,
 					"[preparse]": ucumerr.ErrDivisionByZero,
 				} {
 					if !errors.Is(failed[code], target) {
@@ -148,7 +152,7 @@ func TestUnitsOnlyExpansionMatchesFull(t *testing.T) {
 						t.Errorf("%s does not fail", code)
 					}
 				}
-				for _, code := range []string{"[zero]", "[wide]199", "m.B[W]", "%[slope]", "Cel", "[degRe]"} {
+				for _, code := range []string{"[zero]", "text [zero].m", "[wide]199", "m.B[W]", "%[slope]", "Cel", "[degRe]"} {
 					if failed[code] != nil {
 						t.Errorf("%s: %v", code, failed[code])
 					}

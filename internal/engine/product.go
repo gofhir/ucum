@@ -123,7 +123,8 @@ func (p *productUnit) addComponent(c expr.Component, sign int) bool {
 	case *expr.Factor:
 		// An annotation parses as the factor 1, so it is dropped here along with
 		// the unity: it carries no meaning to combine. A zero factor would leave
-		// the composed unit with no canonical factor to divide by.
+		// the composed unit with no canonical factor to divide by. The parser
+		// already rejects it in a code.
 		if v.Value == 0 {
 			return false
 		}

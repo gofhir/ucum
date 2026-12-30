@@ -68,7 +68,7 @@ func TestComposerExactOutput(t *testing.T) {
 		// whether the group carries an Operator at all.
 		{"(m)", "m"},
 		{"((m))", "m"},
-		{"0/((1.A))", "0/(1.A)"},
+		{"2/((1.A))", "2/(1.A)"},
 		{"kg/((s.m2))", "kg/(s.m2)"},
 
 		// Annotations carry no meaning and do not survive the round trip.

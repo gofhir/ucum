@@ -9,7 +9,8 @@
 (docs/plans/008-nonfinite-key.md, §5) y 013
 (docs/plans/013-sqrt-negative.md, §5) y 023
 (docs/plans/023-strict-xml-values.md, §6) y 019
-(docs/plans/019-exact-cost.md, 3e).
+(docs/plans/019-exact-cost.md, 3e) y 029
+(docs/plans/029-positive-integer.md, §4.7).
 
 Cada mutación se aplica en una copia del repo y se corre el test indicado.
 "kill" exige que el test falle; "survive" exige que pase, para las que
@@ -100,6 +101,11 @@ TAN_PRE = ("\tif tangent {\n\t\tif r != nil {\n\t\t\tif new(big.Rat).Abs(r).Cmp(
 GOARCH = os.environ.get("GOARCH") or subprocess.run(
     ["go", "env", "GOARCH"], capture_output=True, text=True, check=True).stdout.strip()
 ON_AMD64 = "kill" if GOARCH == "amd64" else "survive"
+
+PARSER = "internal/expr/parser.go"
+POSITIVE_TESTS = "^TestPositiveInteger"
+SIGN_CHECK = "if tok[0] == '+' || tok[0] == '-' {"
+EXPONENT_BOUND = "if n > ucumerr.MaxExponent || n < -ucumerr.MaxExponent {"
 
 M1 = (Q, "if q.Exact != nil {\n\t\tp, ok, err", "if false && q.Exact != nil {\n\t\tp, ok, err")
 
@@ -1691,6 +1697,61 @@ MUTATIONS = [
     ("K445", "The dimension of a property does not escape the quotes of a code",
      [(E + "/property.go", "strconv.Quote(u.Base.Code)", '"\\"" + u.Base.Code + "\\""')],
      PROPERTY_TESTS, "kill", "./", False),
+    # Plan 029: un entero en lugar de una unidad es positivo y sin signo.
+    ("K446", "A signed integer is accepted in place of a unit",
+     [(PARSER, SIGN_CHECK, "if false && (tok[0] == '+' || tok[0] == '-') {")],
+     POSITIVE_TESTS, "kill", "./", False),
+    ("K447", "A zero is accepted in place of a unit",
+     [(PARSER, "if n == 0 {", "if false && n == 0 {")],
+     POSITIVE_TESTS, "kill", "./", False),
+    ("K448", "Only «0» is refused, not «00»",
+     [(PARSER, "if n == 0 {", 'if tok == "0" {')],
+     POSITIVE_TESTS, "kill", "./", False),
+    ("K449", "Only «-» is refused, not «+»",
+     [(PARSER, SIGN_CHECK, "if tok[0] == '-' {")],
+     POSITIVE_TESTS, "kill", "./", False),
+    ("K450", "«-0» gets the error of the zero",
+     [(PARSER, SIGN_CHECK, "if n != 0 && (tok[0] == '+' || tok[0] == '-') {")],
+     POSITIVE_TESTS, "kill", "./", False),
+    ("K451", "The exponent 0 is refused too",
+     [(PARSER, EXPONENT_BOUND, "if n == 0 || " + EXPONENT_BOUND[3:])],
+     POSITIVE_TESTS, "kill", "./", False),
+    ("K452", "A signed exponent is refused too",
+     [(PARSER, EXPONENT_BOUND, "if s := lex.getToken()[0]; s == '+' || s == '-' || " + EXPONENT_BOUND[3:])],
+     POSITIVE_TESTS, "kill", "./", False),
+    ("K453", "A leading zero is refused",
+     [(PARSER, "if n == 0 {", "if tok[0] == '0' {")],
+     POSITIVE_TESTS, "kill", "./", False),
+    ("K454", "The zero error points after the number",
+     [(PARSER, 'ucumerr.At(start, "a factor', 'ucumerr.At(lex.position(), "a factor')],
+     POSITIVE_TESTS, "kill", "./", False),
+    ("K455", "The sign error points at the digit",
+     [(PARSER, 'ucumerr.At(start, "only an exponent', 'ucumerr.At(start+1, "only an exponent')],
+     POSITIVE_TESTS, "kill", "./", False),
+    ("K456", "The zero is checked before consuming the number, over the lexical error",
+     [(PARSER, "n, err := lex.getTokenAsInt()\n\t\tif err != nil {\n\t\t\treturn nil, err\n\t\t}\n\t\tif err := lex.consume()",
+       'n, err := lex.getTokenAsInt()\n\t\tif err != nil {\n\t\t\treturn nil, err\n\t\t}\n\t\tif n == 0 {\n\t\t\treturn nil, ucumerr.At(start, "a factor must be a positive integer")\n\t\t}\n\t\tif err := lex.consume()')],
+     POSITIVE_TESTS, "kill", "./", False),
+    # Ronda 1 del code review.
+    ("K457", "A «+» is accepted after a period",
+     [(PARSER, SIGN_CHECK, "if tok[0] == '-' || tok[0] == '+' && (start == 0 || lex.source[start-1] != '.') {")],
+     POSITIVE_TESTS, "kill", "./", False),
+    ("K458", "A zero is accepted inside nested parentheses",
+     [(PARSER, "if n == 0 {", "if n == 0 && depth < 2 {")],
+     POSITIVE_TESTS, "kill", "./", False),
+    # Ronda 2 del code review.
+    ("K459", "The error points at the first occurrence of the number",
+     [(PARSER, "tok, start := lex.getToken(), lex.position()", "tok, start := lex.getToken(), strings.Index(lex.source, lex.getToken())")],
+     POSITIVE_TESTS, "kill", "./", False),
+    # Ronda 3 del code review.
+    ("K460", "A factor with a leading zero is read as octal",
+     [(PARSER, '\t"strings"\n', '\t"strconv"\n\t"strings"\n'),
+      (PARSER, "lex.position()\n\t\tn, err := lex.getTokenAsInt()", "lex.position()\n\t\tv, err := strconv.ParseInt(tok, 0, 0)\n\t\tn := int(v)")],
+     POSITIVE_TESTS, "kill", "./", False),
+    ("K461", "An exponent with a leading zero is read as octal",
+     [(PARSER, '\t"strings"\n', '\t"strconv"\n\t"strings"\n'),
+      (PARSER, "\n\t}\n\tn, err := lex.getTokenAsInt()", "\n\t}\n\tv, err := strconv.ParseInt(lex.getToken(), 0, 0)\n\tn := int(v)")],
+     POSITIVE_TESTS, "kill", "./", False),
 ]
 
 def reseal(work):

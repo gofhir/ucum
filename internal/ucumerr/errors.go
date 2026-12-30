@@ -12,14 +12,16 @@ import (
 	"fmt"
 )
 
-// ErrDivisionByZero is returned when a unit expression divides by a zero
-// factor, as in "m/0", or when a quantity with a zero value is used as a
-// divisor.
+// ErrDivisionByZero is returned for a division by a value of zero: a divisor
+// whose canonical value is 0 (0 m, but not 0 Cel), or a unit or a prefix that
+// a custom XML defines with value 0, as in "m/[zero]". A code cannot write a
+// zero itself: "m/0" is a syntax error, because an integer in place of a unit
+// is positive (UCUM §8).
 //
-// Such codes parse successfully — a zero factor is well-formed UCUM — so they
-// are rejected during canonicalization instead, which means the error can come
-// out of any method that canonicalizes. Match it with errors.Is; it survives
-// the wrapping in ValidationError and ConversionError:
+// A code that divides by such a unit parses successfully, so it is rejected
+// during canonicalization, which means the error can come out of any method
+// that canonicalizes. Match it with errors.Is; it survives the wrapping in
+// ValidationError and ConversionError:
 //
 //	if errors.Is(err, ucum.ErrDivisionByZero) { ... }
 var ErrDivisionByZero = errors.New("division by zero in unit expression")

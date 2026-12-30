@@ -3,41 +3,59 @@ package ucum
 import (
 	"errors"
 	"math/big"
+	"os"
+	"strings"
 	"testing"
 )
 
 // The error contract: every failure carries a typed error a caller can match on,
 // and the sentinel behind it survives the wrapping.
 //
-// A zero divisor is well-formed UCUM — "m/0" parses — so it surfaces during
-// canonicalization, which means it can come out of almost any method. Before
-// this was pinned, only Convert wrapped it; the other five returned a bare
-// unexported error, leaving callers nothing to compare against but the string.
+// A zero divisor in a code can only come from a definition of value 0, as in
+// "m/[zero]": the code parses, so the error surfaces during canonicalization,
+// which means it can come out of almost any method. Before this was pinned,
+// only Convert wrapped it; the other five returned a bare unexported error,
+// leaving callers nothing to compare against but the string.
+
+// newZeroService agrega al XML embebido una unidad sin dimensión de valor 0.
+func newZeroService(t *testing.T) (Service, ExactService) {
+	t.Helper()
+	raw, err := os.ReadFile("internal/essence/ucum-essence.xml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	const zero = `<unit Code="[zero]" CODE="[ZERO]" isMetric="no"><name>zero</name><property>test</property><value Unit="1" UNIT="1" value="0"/></unit>`
+	svc, err := NewFromReader(strings.NewReader(strings.Replace(string(raw), "</root>", zero+"</root>", 1)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ex, ok := svc.(ExactService)
+	if !ok {
+		t.Fatal("service is not an ExactService")
+	}
+	return svc, ex
+}
 
 // TestZeroDivisorIsMatchableEverywhere checks the sentinel on every path that
 // can produce it.
 func TestZeroDivisorIsMatchableEverywhere(t *testing.T) {
-	svc := newTestService(t)
-	ex, err := NewExact()
-	if err != nil {
-		t.Fatal(err)
-	}
+	svc, ex := newZeroService(t)
 
 	calls := []struct {
 		name string
 		err  error
 	}{
-		{"Convert(m -> m/0)", secondOf(svc.Convert(1, "m", "m/0"))},
-		{"Convert(m/0 -> m)", secondOf(svc.Convert(1, "m/0", "m"))},
-		{"Canonical(m/0)", pairErr(svc.Canonical(1, "m/0"))},
-		{"IsComparable(m/0, m)", boolErr(svc.IsComparable("m/0", "m"))},
-		{"Multiply(m/0, s)", pairErr(svc.Multiply(Pair{Value: 1, Code: "m/0"}, Pair{Value: 1, Code: "s"}))},
-		{"Divide(m/0, s)", pairErr(svc.Divide(Pair{Value: 1, Code: "m/0"}, Pair{Value: 1, Code: "s"}))},
+		{"Convert(m -> m/[zero])", secondOf(svc.Convert(1, "m", "m/[zero]"))},
+		{"Convert(m/[zero] -> m)", secondOf(svc.Convert(1, "m/[zero]", "m"))},
+		{"Canonical(m/[zero])", pairErr(svc.Canonical(1, "m/[zero]"))},
+		{"IsComparable(m/[zero], m)", boolErr(svc.IsComparable("m/[zero]", "m"))},
+		{"Multiply(m/[zero], s)", pairErr(svc.Multiply(Pair{Value: 1, Code: "m/[zero]"}, Pair{Value: 1, Code: "s"}))},
+		{"Divide(m/[zero], s)", pairErr(svc.Divide(Pair{Value: 1, Code: "m/[zero]"}, Pair{Value: 1, Code: "s"}))},
 		{"Divide by a zero value", pairErr(svc.Divide(Pair{Value: 1, Code: "m"}, Pair{Value: 0, Code: "s"}))},
-		{"ValidateInProperty(m/0)", svc.ValidateInProperty("m/0", "length")},
-		{"ConversionFactor(m, m/0)", ratErr(ex.ConversionFactor("m", "m/0"))},
-		{"ConvertRat(m -> m/0)", ratErr(ex.ConvertRat(big.NewRat(1, 1), "m", "m/0"))},
-		{"CanonicalRat(m/0)", ratPairErr(ex.CanonicalRat(big.NewRat(1, 1), "m/0"))},
+		{"ValidateInProperty(m/[zero])", svc.ValidateInProperty("m/[zero]", "length")},
+		{"ConversionFactor(m, m/[zero])", ratErr(ex.ConversionFactor("m", "m/[zero]"))},
+		{"ConvertRat(m -> m/[zero])", ratErr(ex.ConvertRat(big.NewRat(1, 1), "m", "m/[zero]"))},
+		{"CanonicalRat(m/[zero])", ratPairErr(ex.CanonicalRat(big.NewRat(1, 1), "m/[zero]"))},
 	}
 
 	for _, c := range calls {
@@ -55,11 +73,7 @@ func TestZeroDivisorIsMatchableEverywhere(t *testing.T) {
 // its documentation promises: a bad code is a *ValidationError, and a failed
 // conversion between two codes is a *ConversionError.
 func TestErrorsCarryTheirType(t *testing.T) {
-	svc := newTestService(t)
-	ex, err := NewExact()
-	if err != nil {
-		t.Fatal(err)
-	}
+	svc, ex := newZeroService(t)
 
 	validation := []struct {
 		name string
@@ -73,7 +87,7 @@ func TestErrorsCarryTheirType(t *testing.T) {
 		{"Divide", pairErr(svc.Divide(Pair{Value: 1, Code: "m"}, Pair{Value: 1, Code: "nope"}))},
 		{"ValidateInProperty", svc.ValidateInProperty("nope", "length")},
 		{"CanonicalRat", ratPairErr(ex.CanonicalRat(big.NewRat(1, 1), "nope"))},
-		{"Canonical, zero divisor", pairErr(svc.Canonical(1, "m/0"))},
+		{"Canonical, zero divisor", pairErr(svc.Canonical(1, "m/[zero]"))},
 	}
 	for _, c := range validation {
 		var ve *ValidationError
@@ -92,7 +106,7 @@ func TestErrorsCarryTheirType(t *testing.T) {
 	}{
 		{"Convert, unknown unit", secondOf(svc.Convert(1, "nope", "m"))},
 		{"Convert, incommensurable", secondOf(svc.Convert(1, "m", "s"))},
-		{"Convert, zero divisor", secondOf(svc.Convert(1, "m", "m/0"))},
+		{"Convert, zero divisor", secondOf(svc.Convert(1, "m", "m/[zero]"))},
 		{"ConvertRat", ratErr(ex.ConvertRat(big.NewRat(1, 1), "nope", "m"))},
 		{"ConversionFactor", ratErr(ex.ConversionFactor("nope", "m"))},
 	}
