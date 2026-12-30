@@ -1,5 +1,12 @@
 # Changelog
 
+## [4.6.5](https://github.com/gofhir/ucum/compare/v4.6.4...v4.6.5) (2026-12-30)
+
+
+### Bug Fixes
+
+* reject a zero or signed integer in place of a unit ([ec32349](https://github.com/gofhir/ucum/commit/ec323493c1e2e0149243dfa8aba2febc7490361f))
+
 ## [4.6.4](https://github.com/gofhir/ucum/compare/v4.6.3...v4.6.4) (2026-12-30)
 
 
