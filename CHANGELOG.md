@@ -1,5 +1,12 @@
 # Changelog
 
+## [4.6.6](https://github.com/gofhir/ucum/compare/v4.6.5...v4.6.6) (2026-12-30)
+
+
+### Bug Fixes
+
+* take the longest prefix before a square bracket ([8c01ea3](https://github.com/gofhir/ucum/commit/8c01ea300f9e248257fa1dcb4d0de371540bd1ab))
+
 ## [4.6.5](https://github.com/gofhir/ucum/compare/v4.6.4...v4.6.5) (2026-12-30)
 
 
