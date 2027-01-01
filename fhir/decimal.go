@@ -119,8 +119,10 @@ func (d Decimal) SignificantFigures() int { return d.sigFigs }
 // value and the precision.
 //
 // A value with unlimited precision is rendered exactly when it can be — as an
-// integer or a terminating decimal — and to a bounded number of digits when it
-// cannot, since a repeating fraction has no finite form.
+// integer or a terminating decimal, however many places it takes. A repeating
+// fraction has no finite form, so it is rounded to 20 decimal places, plus one
+// for each zero between the point and the first digit when its magnitude is
+// below 0.1; trailing zeros and a bare point are then dropped.
 func (d Decimal) String() string {
 	if d.value == nil {
 		return "0"
@@ -129,7 +131,17 @@ func (d Decimal) String() string {
 		if d.value.IsInt() {
 			return d.value.Num().String()
 		}
-		return strings.TrimRight(d.value.FloatString(20), "0")
+		places, terminates := d.value.FloatPrec()
+		if terminates {
+			return d.value.FloatString(places)
+		}
+		places = 20
+		// Bajo 0.1 los ceros iniciales no gastan cifras: sin sumarlos, un valor
+		// chico se escribiría como cero.
+		if exp := decimalExponent(d.value); exp < 0 {
+			places -= exp
+		}
+		return strings.TrimRight(strings.TrimRight(d.value.FloatString(places), "0"), ".")
 	}
 	return d.round(d.sigFigs)
 }
