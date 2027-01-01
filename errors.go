@@ -87,6 +87,16 @@ var (
 	// as a *big.Rat. Use Convert or Canonical for those.
 	ErrNotRational = engine.ErrNotRational
 
+	// ErrNotComposable is returned by the methods of UnitComposer when both
+	// operands are valid codes and the unit of the result cannot be written: an
+	// operand has a special unit, or the composed code would be too long, would
+	// have an exponent above MaxExponent or a number that does not fit, or would
+	// be read as something else (possible only with a custom XML). The
+	// error returned also matches the cause when it has a sentinel, such as
+	// ErrExponentTooLarge or ErrCodeTooLong. It is not a ValidationError: the
+	// operands are valid.
+	ErrNotComposable = ucumerr.ErrNotComposable
+
 	// ErrNilValue is returned when a *big.Rat argument is nil.
 	ErrNilValue = engine.ErrNilValue
 

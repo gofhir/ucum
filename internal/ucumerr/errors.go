@@ -51,6 +51,10 @@ var (
 	ErrOutOfDomain = errors.New("value is outside the domain of the special unit")
 )
 
+// ErrNotComposable is returned when the operands of a composition are valid
+// codes and the unit of the result cannot be written from their atoms.
+var ErrNotComposable = errors.New("unit cannot be composed")
+
 // Bounds on the size of a code this package will parse, and the errors they
 // produce. Match them with errors.Is.
 //

@@ -47,7 +47,7 @@ internal/special   the conversions for the non-ratio scales
 internal/engine    canonicalization and conversion
 ```
 
-The public surface is `Service`, `ExactService`, `Identified`, `Pair`, `RatPair`, `Definitions`, the two error types and the sentinels below. `Model` and its friends used to be exported — a leftover of the port from Java — but nothing could be done with them, and they are gone.
+The public surface is `Service`, `ExactService`, `Identified`, `PropertyLister`, `UnitComposer`, `Pair`, `RatPair`, `Definitions`, the two error types and the sentinels below. `Model` and its friends used to be exported — a leftover of the port from Java — but nothing could be done with them, and they are gone.
 
 ## Quickstart
 
@@ -69,6 +69,24 @@ svc.ValidateInProperty("N", "force")           // nil
 ```
 
 `Multiply` and `Divide` write the result in the operands' own units, not in base units, as FHIRPath does: `12 cm * 3 cm` is `{36, "cm2"}`, not `{0.0036, "m2"}`. The same atom adds its exponents, and where it carries two prefixes both are read in the smaller one, so `2 cm * 2 m` is `{400, "cm2"}` in either order and `1 km / 1 m` is `{1000, "1"}`. Different atoms stay apart even when they share a dimension (`L * dm3` is `"L.dm3"`), annotations are dropped, and the result is always commensurable with, and equal in value to, the canonical one. An operand with a special unit (`Cel`, `[pH]`, `Cel/min`) or an arbitrary unit (`[IU]`), or a value that is not finite, keeps the canonical result.
+
+To write the unit of a product or a quotient in the operands' own atoms, as FHIRPath composes it, without converting anything, use `UnitComposer`, which the services of every constructor satisfy:
+
+```go
+c := svc.(ucum.UnitComposer)
+c.ComposeQuotient("mg/kg", "d")    // "mg/(kg.d)"
+c.ComposeProduct("km/g", "km/g")   // "km2/g2"
+c.ComposeQuotient("[IU]", "mL")    // "[IU]/mL", where Divide gives [IU].m-3
+c.ComposeQuotient("L", "l")        // "L/l": different atoms stay apart
+```
+
+An atom is a unit with its prefix; exponents are added for a product and subtracted for a quotient, atoms left at zero are removed, and nothing is converted. Exponents are written positive, with the denominator after a solidus and in parentheses when it has more than one factor. Numbers are kept as a reduced fraction (`2.m` by `m` is `"2"`), annotations are dropped, and with nothing left the code is `"1"`. An invalid operand is a `*ValidationError`; a special unit, or a result that cannot be written as a code, is `ErrNotComposable`.
+
+Composing neither computes values nor expands definitions, which leaves three limits:
+
+- When both operands have a value and the divisor is not zero, the composed code is worth exactly their product or quotient. A unit of value zero or with a broken definition, possible only with a custom XML, is not detected: `[zero]` by `[zero]` gives `"1"`, though `Divide` is an error.
+- `MaxValueBits` is not checked, on the operands or on the result, which can be above it. `Validate` accepts such a code, and a method that expands it rejects it.
+- A case-insensitive service reads its own vocabulary and writes the case-sensitive one, as `Multiply` does, so its result is not to be given back to it: `GS` (gauss) is written `G`, which it reads as gram.
 
 A `Service` is safe for concurrent use and caches parsed expressions internally, so build one and share it.
 
@@ -242,6 +260,8 @@ Validate("nope")      invalid UCUM code "nope" at position 0: parse "nope": unkn
 Convert(1, "m", "s")  cannot convert "m" to "s": units are not comparable: m vs s
 Canonical(1, "m/0")   invalid UCUM code "m/0" at position 2: parse "m/0": a factor must be a positive integer
 ```
+
+`ErrNotComposable` comes from the methods of `UnitComposer` when both operands are valid and the unit of the result cannot be written; it is not a `*ValidationError`, and the error also matches the cause when it has a sentinel, such as `ErrExponentTooLarge` or `ErrCodeTooLong`.
 
 A code cannot write a zero divisor: `Validate("m/0")` rejects it, because an integer in place of a unit is positive. `ErrDivisionByZero` comes from a divisor whose canonical value is zero, as in `Divide` by `0 m` (not by `0 Cel`, which is 273.15 K), and from a custom XML that defines a unit or a prefix with value 0. With such a unit, say `[zero]`, `Validate("m/[zero]")` accepts the code and canonicalization is where it fails, with an error and not a panic. So it can come out of `Canonical`, `Convert`, `IsComparable`, `Multiply`, `Divide`, `ValidateInProperty` and all three exact methods; `errors.Is` matches it on every one.
 
