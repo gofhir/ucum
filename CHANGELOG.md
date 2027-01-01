@@ -1,5 +1,12 @@
 # Changelog
 
+## [4.6.7](https://github.com/gofhir/ucum/compare/v4.6.6...v4.6.7) (2027-01-01)
+
+
+### Bug Fixes
+
+* keep the value of decimals with unlimited precision ([44732df](https://github.com/gofhir/ucum/commit/44732df80cd6acfddc11b037cce8eeddc0c3e95e))
+
 ## [4.6.6](https://github.com/gofhir/ucum/compare/v4.6.5...v4.6.6) (2026-12-30)
 
 
