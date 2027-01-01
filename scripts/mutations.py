@@ -11,7 +11,8 @@
 (docs/plans/023-strict-xml-values.md, §6) y 019
 (docs/plans/019-exact-cost.md, 3e) y 029
 (docs/plans/029-positive-integer.md, §4.7) y 030
-(docs/plans/030-prefix-before-bracket.md, §4.5).
+(docs/plans/030-prefix-before-bracket.md, §4.5) y 032
+(docs/plans/032-compose-unit.md, §5.8).
 
 Cada mutación se aplica en una copia del repo y se corre el test indicado.
 "kill" exige que el test falle; "survive" exige que pase, para las que
@@ -1854,6 +1855,56 @@ MUTATIONS = [
     ("K493", "An integer pays for the search of its places",
      [(DEC, "\t\tif d.value.IsInt() {\n\t\t\treturn d.value.Num().String()\n\t\t}\n\t\tplaces", "\t\tplaces")],
      "DecimalValue", "kill"),
+    # Plan 032: componer la unidad de un producto o un cociente.
+    ("K494", "Composing reads the second operand with the sign of the first",
+     [(E + "/compose.go", "special = c.add(t2, sign)", "special = c.add(t2, 1)")],
+     "^TestComposeFHIRPathExamples$", "kill", ".", False),
+    ("K495", "A division inside parentheses drops the outer sign",
+     [(E + "/compose.go", "if u := c.add(v, sign); u != nil", "if u := c.add(v, 1); u != nil")],
+     "^TestCompose(KeepsAtomsAndNumbers|FHIRPathExamples)$", "kill", ".", False),
+    ("K496", "Atoms are merged by unit without the prefix",
+     [(E + "/compose.go", "f.unit == u && f.prefix == pfx", "f.unit == u && (f.prefix == pfx || true)")],
+     "^TestComposeKeepsAtomsAndNumbers$", "kill", ".", False),
+    ("K497", "An atom left at exponent zero is written",
+     [(E + "/compose.go", "case exp == 0:\n\t\t\tcontinue\n", "")],
+     "^TestComposeKeepsAtomsAndNumbers$", "kill", ".", False),
+    ("K498", "Several denominators without parentheses",
+     [(E + "/compose.go", "\"/(\" + strings.Join(w.den, \".\") + \")\"", "\"/\" + strings.Join(w.den, \".\")")],
+     "^TestComposeFHIRPathExamples$", "kill", ".", False),
+    ("K499", "The number of the denominator is written in the numerator",
+     [(E + "/compose.go", "w.add(i == 1, n.String())", "w.add(i > 1, n.String())")],
+     "^TestComposeKeepsAtomsAndNumbers$", "kill", ".", False),
+    ("K500", "The composed code is not read back",
+     [(E + "/compose.go", "back.add(t, 1) != nil || !back.same(c)", "back.add(t, 1) != nil && !back.same(c)")],
+     "^TestComposeReadBackComparesAtomsNotSpellings$", "kill", ".", False),
+    ("K501", "A special unit is composed",
+     [(E + "/compose.go", "if v.Unit.IsSpecial {", "if v.Unit.IsSpecial && v.Exponent > 1000 {")],
+     "^TestComposeRefusesSpecialUnits$", "kill", ".", False),
+    ("K502", "A special unit is looked at after canceling",
+     [(E + "/compose.go", "\t\t\t\treturn v.Unit\n\t\t\t}\n", "\t\t\t\t_ = v\n\t\t\t}\n"),
+      (E + "/compose.go", "\tif special != nil {\n", "\tfor _, f := range c.atoms {\n\t\tif f.unit.IsSpecial && f.exponent != 0 {\n\t\t\tspecial = f.unit\n\t\t}\n\t}\n\tif special != nil {\n")],
+     "^TestComposeRefusesSpecialUnits$", "kill", ".", False),
+    ("K503", "The read back compares atoms by their spelling",
+     [(E + "/compose.go", "back.add(t, 1) != nil || !back.same(c)", "back.add(t, 1) != nil || !sameSpelling(back, c)"),
+      (E + "/compose.go", "// codeWriter collects", "func sameSpelling(a, b *composition) bool {\n\tspell := func(c *composition) map[string]int {\n\t\tm := map[string]int{}\n\t\tfor _, f := range c.atoms {\n\t\t\tk := f.unit.Code\n\t\t\tif f.prefix != nil {\n\t\t\t\tk = f.prefix.Code + k\n\t\t\t}\n\t\t\tm[k] += f.exponent\n\t\t}\n\t\tmaps.DeleteFunc(m, func(_ string, e int) bool { return e == 0 })\n\t\treturn m\n\t}\n\treturn a.number.Cmp(b.number) == 0 && maps.Equal(spell(a), spell(b))\n}\n\n// codeWriter collects"),
+      (E + "/compose.go", "\"fmt\"\n", "\"fmt\"\n\t\"maps\"\n")],
+     "^TestComposeReadBackComparesAtomsNotSpellings$", "kill", ".", False),
+    ("K504", "The length of a composed code is left to the read back",
+     [(E + "/compose.go", "if w.size > ucumerr.MaxCodeLength {", "if w.size < 0 {")],
+     "^TestCodeWriterChecksTheLengthBeforeKeepingAPart$", "kill", "./" + E + "/", False),
+    ("K505", "A code that names another atom is returned with the error",
+     [(E + "/compose.go", "return \"\", fmt.Errorf(\"%w: %q does not read back", "return code, fmt.Errorf(\"%w: %q does not read back")],
+     "^TestComposeReadBackComparesAtomsNotSpellings$", "kill", ".", False),
+    ("K506", "A part is joined before its length is checked",
+     [(E + "/compose.go", "\tfor _, s := range pieces {\n", "\tpart := strings.Join(pieces, \"\")\n\tfor _, s := range pieces {\n"),
+      (E + "/compose.go", "append(*side, strings.Join(pieces, \"\"))", "append(*side, part)")],
+     "^TestCodeWriterDoesNotJoinARefusedPart$", "kill", "./" + E + "/", False),
+    ("K507", "The dots between parts are not counted",
+     [(E + "/compose.go", "\tcase len(*side) > 0:\n\t\tw.size++ // \".\"\n", "")],
+     "^TestCodeWriterChecksTheLengthBeforeKeepingAPart$", "kill", "./" + E + "/", False),
+    ("K508", "The error names the whole code of a special unit",
+     [(E + "/compose.go", "%w: %.64q is a special unit", "%w: %q is a special unit")],
+     "^TestComposeCutsALongCodeInTheError$", "kill", ".", False),
 ]
 
 def reseal(work):

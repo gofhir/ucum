@@ -2,8 +2,8 @@
 // including validation, conversion, and canonical form computation.
 //
 // The engine, the grammar and the definitions live under internal/. This file is
-// the whole public API: two interfaces, three value types, the error types in
-// errors.go, and the constructors below.
+// the whole public API: the interfaces, the value types and the constructors
+// below, and the error types in errors.go.
 package ucum
 
 import (
@@ -106,6 +106,40 @@ type Identified interface {
 // so that adding it breaks no existing implementation of that interface.
 type PropertyLister interface {
 	Properties() []string
+}
+
+// UnitComposer is implemented by a service that can write the unit of a product
+// or a quotient in the operands' own atoms. The services of every constructor of
+// this package satisfy it:
+//
+//	code, err := svc.(ucum.UnitComposer).ComposeQuotient("mg/kg", "d") // "mg/(kg.d)"
+//
+// The exponents of each atom, which is a unit with its prefix, are added for a
+// product and subtracted for a quotient, and atoms left with exponent zero are
+// removed; nothing is converted, so mL and L stay apart. Numbers are kept, as a
+// reduced fraction, and annotations are dropped. Exponents are written positive,
+// with the denominator after a solidus: "m/s", "/s", "mg/(kg.d)", "1".
+//
+// An error of an operand is a ValidationError, as in the other methods. Operands
+// whose result cannot be written give ErrNotComposable, which is the case of any
+// special unit.
+//
+// Composing neither computes values nor expands definitions, so:
+//
+//   - When both operands have a value, and the divisor is not zero, the composed
+//     code is worth exactly their product or quotient. A unit of value zero or
+//     with a broken definition, possible only with a custom XML, is not detected.
+//   - MaxValueBits is not checked, on the operands or on the result, which can be
+//     above it. Validate accepts such a code, and a method that expands it rejects it.
+//   - A case-insensitive service reads its own vocabulary and writes the
+//     case-sensitive one, as Multiply does, so its result is not to be given back
+//     to it: GS (gauss) is written G, which it reads as gram.
+//
+// Like Identified, it is a separate interface rather than a method on Service,
+// so that adding it breaks no existing implementation of that interface.
+type UnitComposer interface {
+	ComposeProduct(left, right string) (string, error)
+	ComposeQuotient(left, right string) (string, error)
 }
 
 // ValidateCanonicalUnits reports whether code reduces to the given canonical
