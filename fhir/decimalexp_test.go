@@ -402,47 +402,60 @@ func TestDecimalStringExactHalves(t *testing.T) {
 
 // TestDecimalExpAdditivePrecision comprueba que Add y Sub, que leen el
 // exponente por decimalPlaces y figuresForPlaces, asignan las cifras que
-// da el conteo de dígitos.
+// da el conteo de dígitos. Un cero no tiene dígito entero: sus lugares son sus
+// cifras declaradas.
 func TestDecimalExpAdditivePrecision(t *testing.T) {
 	vals := expValues()
 	rng := rand.New(rand.NewSource(21))
+	check := func(name string, a, b *big.Rat, na, nb int, sub bool) {
+		da, db := NewDecimal(a, na), NewDecimal(b, nb)
+		var sum *big.Rat
+		var got Decimal
+		if sub {
+			sum, got = new(big.Rat).Sub(a, b), da.Sub(db)
+		} else {
+			sum, got = new(big.Rat).Add(a, b), da.Add(db)
+		}
+		places, limited := 0, false
+		for _, p := range []struct {
+			v *big.Rat
+			n int
+		}{{a, na}, {b, nb}} {
+			if p.n <= 0 {
+				continue
+			}
+			pl := p.n
+			if p.v.Sign() != 0 {
+				pl -= refExp(p.v)
+			}
+			if !limited || pl < places {
+				places, limited = pl, true
+			}
+		}
+		want := 0
+		if limited {
+			want = places
+			if sum.Sign() != 0 {
+				want += refExp(sum)
+			}
+			if want < 1 {
+				want = 1
+			}
+		}
+		if got.SignificantFigures() != want {
+			t.Fatalf("%s (%s, %s, figs %d/%d, sub=%v): %d figures, want %d", name, a, b, na, nb, sub, got.SignificantFigures(), want)
+		}
+	}
 	for i := 0; i < 1000; i++ {
 		a, b := vals[rng.Intn(len(vals))], vals[rng.Intn(len(vals))]
 		na, nb := rng.Intn(6), rng.Intn(6)
-		da, db := NewDecimal(a, na), NewDecimal(b, nb)
 		for _, sub := range []bool{false, true} {
-			var sum *big.Rat
-			var got Decimal
-			if sub {
-				sum, got = new(big.Rat).Sub(a, b), da.Sub(db)
-			} else {
-				sum, got = new(big.Rat).Add(a, b), da.Add(db)
-			}
-			places, limited := 0, false
-			for _, p := range []struct {
-				v *big.Rat
-				n int
-			}{{a, na}, {b, nb}} {
-				if p.n <= 0 {
-					continue
-				}
-				pl := p.n - refExp(p.v)
-				if !limited || pl < places {
-					places, limited = pl, true
-				}
-			}
-			want := 0
-			if limited {
-				want = places + refExp(sum)
-				if want < 1 {
-					want = 1
-				}
-			}
-			if got.SignificantFigures() != want {
-				t.Fatalf("pair %d (%s, %s, figs %d/%d, sub=%v): %d figures, want %d", i, a, b, na, nb, sub, got.SignificantFigures(), want)
-			}
+			check("pair "+strconv.Itoa(i), a, b, na, nb, sub)
 		}
 	}
+	// La semilla no genera ningún cero: 0.0 + 1.23 y 1.00 - 1.00, aparte.
+	check("zero operand", new(big.Rat), big.NewRat(123, 100), 1, 3, false)
+	check("zero result", big.NewRat(1, 1), big.NewRat(1, 1), 3, 3, true)
 }
 
 // probe corre f en una gorra con límite de 2 s. Es la sonda del criterio de

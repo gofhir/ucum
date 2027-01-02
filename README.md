@@ -403,7 +403,7 @@ out.String()             // "10", still 2 significant figures
 out.Rat()                // exact underneath, whatever the rendering
 ```
 
-A unit conversion multiplies by an exactly known factor, so it neither adds nor removes significant figures — the result carries the input's precision. `ConvertDecimal` refuses the non-rational scales (`[pH]`, bel, prism diopter), where the result is an approximation and claiming the input's precision for it would be false.
+A unit conversion multiplies by an exactly known factor, so it neither adds nor removes significant figures — the result carries the input's figures. It does not carry the decimal places of a sum: `1.0 - 0.96` is `"0.0"`, and converting it from `mg` to `ug` gives `"4e1"`. `ConvertDecimal` refuses the non-rational scales (`[pH]`, bel, prism diopter), where the result is an approximation and claiming the input's precision for it would be false.
 
 Arithmetic propagates precision by the ordinary rules of measurement, which differ between the two families of operation:
 
@@ -417,7 +417,9 @@ a.Add(b).String()   // "5.7"  — decimal places: the coarser addend wins
 
 Conflating the two is a common mistake: a sum is only as resolved as its coarsest addend, so `1.23 + 4.5` is `5.7` and not `5.73`. The value underneath stays exact regardless — `1.0 / 3.0` holds `1/3`, and only the rendering is rounded.
 
-When the precision is coarser than the integer part, plain notation cannot express it, so the value renders in scientific notation: 150 to two significant figures is `"1.5e2"`, not `"150"`, which would claim three. Re-parsing recovers both the value and the precision.
+A sum or difference is rounded once, from the exact value, to those places, with halves going away from zero: `4.5 + 5.45` is `"10.0"`, and `1.0 - 0.96` is `"0.0"`. A result smaller than half of the resolution is shown as zero, and `Rat` keeps the value. The figures are still counted on the exact value, so `4.5 + 5.45` has two and multiplying it by `1` gives `"10"`. `NewDecimal` and sums declare at most 2^30 figures.
+
+When the precision is coarser than the integer part, plain notation cannot express it, so the value renders in scientific notation: 150 to two significant figures is `"1.5e2"`, not `"150"`, which would claim three. Re-parsing recovers the precision, and the value as far as it was written. A sum whose resolution is coarser than the units is written the same way (`"1e2"`, `"0e2"`), but a result such as `"0e2"` or `"10"` declares no precision when it is read again.
 
 Every rule in the subpackage cites the document it comes from, and where FHIR and UCUM disagree the disagreement is documented rather than silently resolved — FHIR R5's prose says UCUM defines a month as 30 days, while UCUM defines it as 30.4375, and this library follows UCUM.
 
