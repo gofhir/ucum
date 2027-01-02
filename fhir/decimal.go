@@ -24,6 +24,12 @@ import (
 type Decimal struct {
 	value   *big.Rat
 	sigFigs int // 0 means unlimited
+	// Una suma o resta con precisión declarada se resuelve en lugares, que la
+	// cuenta de cifras no dice cuando el valor redondea a una cifra más o queda
+	// bajo su resolución. places cuenta los decimales (negativo si la
+	// resolución es más gruesa que las unidades) y solo vale con resolved.
+	places   int
+	resolved bool
 }
 
 // ParseDecimal reads a FHIR decimal from its textual form, taking the precision
@@ -52,15 +58,19 @@ func ParseDecimal(s string) (Decimal, error) {
 	return Decimal{value: v, sigFigs: significantFigures(s)}, nil
 }
 
+// maxFigures limita las cifras declaradas, para que las cuentas entre cifras y
+// lugares no se desborden con los exponentes que lee ParseDecimal, tampoco en
+// 32 bits. Un texto con tantas cifras ya ocupa 1 GB.
+const maxFigures = 1 << 30
+
 // NewDecimal builds a Decimal from an exact value and an explicit precision, for
-// a caller that has the two separately. A sigFigs of zero means unlimited.
+// a caller that has the two separately. A sigFigs of zero means unlimited, as
+// does a negative one, and a sigFigs above 2^30 is taken as 2^30.
 func NewDecimal(value *big.Rat, sigFigs int) Decimal {
 	if value == nil {
 		return Decimal{}
 	}
-	if sigFigs < 0 {
-		sigFigs = 0
-	}
+	sigFigs = min(max(sigFigs, 0), maxFigures)
 	return Decimal{value: new(big.Rat).Set(value), sigFigs: sigFigs}
 }
 
@@ -107,16 +117,32 @@ func (d Decimal) Float64() float64 {
 
 // SignificantFigures returns the precision the source declared, or 0 if it
 // declared none.
+//
+// For a sum or difference with a declared precision it is the number of digits
+// from the leading one of the exact value down to the last decimal place of the
+// result or, when the result is exactly zero, its decimal places; in both cases
+// at least 1 and at most 2^30. The exact value is counted, not the rounded
+// text: 4.5 + 5.45 is written "10.0" and has two figures, so multiplying it by 1
+// or converting it from m to m gives "10".
 func (d Decimal) SignificantFigures() int { return d.sigFigs }
 
 // String renders the value at its declared precision, which is what FHIR asks
 // implementations to preserve for presentation.
 //
+// A sum or difference with a declared precision is rounded once, from its exact
+// value, to the decimal places of its coarsest operand, with halves going away
+// from zero. A result smaller than half of that resolution is written as zero,
+// without a sign; Rat keeps the value. When the resolution is coarser than the
+// units the text is in scientific notation, such as "1e2" or "0e2". A text such
+// as "0e2" or "10" declares no precision when it is read again.
+//
+// The rest of this comment is about every other value.
+//
 // When the precision is coarser than the integer part, plain decimal notation
 // cannot express it — "150" says nothing about whether its trailing zero is
 // significant — so the value is rendered in scientific notation, which can:
 // 150 to two significant figures is "1.5e2". Re-parsing that recovers both the
-// value and the precision.
+// figures and, when nothing was rounded away, the value.
 //
 // A value with unlimited precision is rendered exactly when it can be — as an
 // integer or a terminating decimal, however many places it takes. A repeating
@@ -126,6 +152,9 @@ func (d Decimal) SignificantFigures() int { return d.sigFigs }
 func (d Decimal) String() string {
 	if d.value == nil {
 		return "0"
+	}
+	if d.resolved {
+		return d.fixed(d.places)
 	}
 	if d.sigFigs <= 0 {
 		if d.value.IsInt() {
@@ -144,6 +173,49 @@ func (d Decimal) String() string {
 		return strings.TrimRight(strings.TrimRight(d.value.FloatString(places), "0"), ".")
 	}
 	return d.round(d.sigFigs)
+}
+
+// fixed escribe el valor redondeado a places lugares decimales; con places
+// negativo, en notación científica, la única que dice que las cifras bajo esa
+// posición no se conocen.
+func (d Decimal) fixed(places int) string {
+	if places >= 0 {
+		out := d.value.FloatString(places)
+		// Un resultado que redondea a cero no tiene signo.
+		if _, ok := textExponent(out); !ok {
+			out = strings.TrimPrefix(out, "-")
+		}
+		return out
+	}
+	if d.value.Num().BitLen()-d.value.Denom().BitLen() <= -places-2 {
+		// |valor| < 2^(-places-1), menos de media resolución: es cero. Sin la
+		// potencia de diez, que crece con la resolución y no con el valor.
+		return "0e" + strconv.Itoa(-places)
+	}
+	q := d.scaled(-places)
+	digits := q.String()
+	out := digits[:1]
+	if len(digits) > 1 {
+		out += "." + digits[1:]
+	}
+	if d.value.Sign() < 0 && q.Sign() != 0 {
+		out = "-" + out
+	}
+	return out + "e" + strconv.Itoa(len(digits)-1-places)
+}
+
+// scaled devuelve |valor| / 10^k como entero, con k >= 0, redondeado como
+// big.Rat.FloatString: hacia arriba cuando el doble del resto alcanza al
+// divisor. Una división entera reemplaza un cociente racional que reduciría por
+// el máximo común divisor.
+func (d Decimal) scaled(k int) *big.Int {
+	num := new(big.Int).Abs(d.value.Num())
+	den := new(big.Int).Mul(d.value.Denom(), new(big.Int).Exp(big.NewInt(10), big.NewInt(int64(k)), nil))
+	q, rem := new(big.Int).QuoRem(num, den, new(big.Int))
+	if rem.Lsh(rem, 1).Cmp(den) >= 0 {
+		q.Add(q, big.NewInt(1))
+	}
+	return q
 }
 
 // round renders the value to n significant figures.
@@ -199,17 +271,10 @@ func (d Decimal) scientific(n, exp int) string {
 // mantissa divides the value down to [1,10) and renders it to n significant
 // figures, reporting whether rounding carried it up to 10.
 //
-// The mantissa is the integer num / (den * 10^(exp-n)), with exp > n, rounded
-// like big.Rat.FloatString: up when twice the remainder reaches the divisor, on
-// the magnitude, and the sign applied afterwards. One integer division replaces
-// a rational quotient that would reduce by the greatest common divisor.
+// The mantissa is the integer |value| / 10^(exp-n), with exp > n, rounded by
+// scaled on the magnitude, and the sign applied afterwards.
 func (d Decimal) mantissa(n, exp int) (string, bool) {
-	num := new(big.Int).Abs(d.value.Num())
-	den := new(big.Int).Mul(d.value.Denom(), new(big.Int).Exp(big.NewInt(10), big.NewInt(int64(exp-n)), nil))
-	q, rem := new(big.Int).QuoRem(num, den, new(big.Int))
-	if rem.Lsh(rem, 1).Cmp(den) >= 0 {
-		q.Add(q, big.NewInt(1))
-	}
+	q := d.scaled(exp - n)
 	out := q.String()
 	carried := len(out) > n
 	if n > 1 {
@@ -298,7 +363,9 @@ func atLeastPow10(num, den *big.Int, k int) bool {
 //     count.
 //   - Addition and subtraction carry decimal places: a sum is only as resolved
 //     as its coarsest addend. 1.23 + 4.5 is 5.7, not 5.73, because the second
-//     addend says nothing about hundredths.
+//     addend says nothing about hundredths. The places are kept with the
+//     result, so a further sum starts from them and rounds the exact value
+//     once. Mul, Div and ConvertDecimal read figures, not places.
 //
 // Conflating the two is a common mistake — the Java reference implementation
 // applies the significant-figure rule to addition, and carries a TODO saying it
@@ -328,43 +395,50 @@ func (d Decimal) Div(o Decimal) (Decimal, error) {
 	}, nil
 }
 
-// Add adds two decimals, keeping the decimal places of the coarser operand.
+// Add adds two decimals, keeping the decimal places of the coarser operand. An
+// operand with unlimited precision does not limit them.
 func (d Decimal) Add(o Decimal) Decimal {
 	return d.additive(o, new(big.Rat).Add(d.Rat(), o.Rat()))
 }
 
-// Sub subtracts o from d, keeping the decimal places of the coarser operand.
+// Sub subtracts o from d, keeping the decimal places of the coarser operand. An
+// operand with unlimited precision does not limit them.
 func (d Decimal) Sub(o Decimal) Decimal {
 	return d.additive(o, new(big.Rat).Sub(d.Rat(), o.Rat()))
 }
 
 // additive assigns the precision of a sum or difference. The resolution of the
-// result is that of its coarsest operand, measured in decimal places, which then
-// has to be expressed back as a significant-figure count for the result's own
-// magnitude.
+// result is that of its coarsest operand, measured in decimal places. The places
+// are recorded, and also expressed as a significant-figure count for the
+// result's own magnitude.
 func (d Decimal) additive(o Decimal, sum *big.Rat) Decimal {
+	var places int
 	switch {
 	case d.sigFigs <= 0 && o.sigFigs <= 0:
 		return Decimal{value: sum}
 	case d.sigFigs <= 0:
-		return Decimal{value: sum, sigFigs: figuresForPlaces(sum, o.decimalPlaces())}
+		places = o.decimalPlaces()
 	case o.sigFigs <= 0:
-		return Decimal{value: sum, sigFigs: figuresForPlaces(sum, d.decimalPlaces())}
+		places = d.decimalPlaces()
+	default:
+		places = min(d.decimalPlaces(), o.decimalPlaces())
 	}
-
-	places := d.decimalPlaces()
-	if p := o.decimalPlaces(); p < places {
-		places = p
-	}
-	return Decimal{value: sum, sigFigs: figuresForPlaces(sum, places)}
+	return Decimal{value: sum, sigFigs: figuresForPlaces(sum, places), places: places, resolved: true}
 }
 
 // decimalPlaces returns how many digits after the point the declared precision
-// amounts to, which is the significant-figure count less the position of the
-// leading digit.
+// amounts to. A sum records it; otherwise it is the significant-figure count
+// less the position of the leading digit.
 func (d Decimal) decimalPlaces() int {
 	if d.value == nil {
 		return 0
+	}
+	if d.resolved {
+		return d.places
+	}
+	// Un cero no tiene dígito inicial: sus cifras son sus decimales.
+	if d.value.Sign() == 0 {
+		return d.sigFigs
 	}
 	return d.sigFigs - decimalExponent(d.value)
 }
@@ -372,13 +446,14 @@ func (d Decimal) decimalPlaces() int {
 // figuresForPlaces converts a resolution in decimal places back into a
 // significant-figure count for the given value.
 func figuresForPlaces(v *big.Rat, places int) int {
-	figs := places + decimalExponent(v)
-	if figs < 1 {
-		// The result is coarser than its own leading digit — 0.4 - 0.35 to one
-		// decimal place. One figure is the least that can be reported.
-		return 1
+	// En int64: con un int de 32 bits la suma se puede desbordar.
+	figs := int64(places)
+	if v.Sign() != 0 {
+		figs += int64(decimalExponent(v))
 	}
-	return figs
+	// The result can be coarser than its own leading digit — 0.4 - 0.35 to one
+	// decimal place. One figure is the least that can be reported.
+	return int(min(max(figs, 1), maxFigures))
 }
 
 // combineFigures takes the smaller of two significant-figure counts, treating

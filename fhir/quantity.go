@@ -338,7 +338,9 @@ func (c *Comparator) canonicalFloat(q Quantity) (ucum.Pair, error) {
 // result carries the same significant figures as the input. That follows from
 // how precision propagates: a unit conversion multiplies by an exactly known
 // factor, and multiplying by an exact quantity neither adds nor removes
-// significant figures.
+// significant figures. It keeps the figures, not the decimal places of a sum or
+// difference: 1.0 - 0.96 is written "0.0", and converting it from mg to ug gives
+// "4e1", its one figure.
 //
 //	d, _ := fhir.ParseDecimal("1.50")            // 3 significant figures
 //	out, _ := c.ConvertDecimal(d, "g/L", "mg/dL")
