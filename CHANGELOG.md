@@ -1,5 +1,12 @@
 # Changelog
 
+## [4.7.0](https://github.com/gofhir/ucum/compare/v4.6.7...v4.7.0) (2027-01-02)
+
+
+### Features
+
+* compose the unit of a product or a quotient in the operands' atoms ([#139](https://github.com/gofhir/ucum/issues/139)) ([c6cf086](https://github.com/gofhir/ucum/commit/c6cf0864352c28e14493f5f35fde0960c406341a))
+
 ## [4.6.7](https://github.com/gofhir/ucum/compare/v4.6.6...v4.6.7) (2027-01-01)
 
 
