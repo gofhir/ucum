@@ -1,6 +1,6 @@
 # Punto de reanudación
 
-**Incremento activo:** [032 — componer la unidad de un producto](032-compose-unit.md), rama `feat/compose-unit`: cerrado el 2027-01-01; code review convergido en la ronda 3 (§14). Falta integrarlo. Cerrados:
+**Incremento activo:** [032 — componer la unidad de un producto](032-compose-unit.md), rama `feat/compose-unit`: cerrado el 2027-01-01; code review convergido en la ronda 3 (§14). Integrado el 2027-01-01 (#139); después, un test inestable corregido (§15). Cerrados:
 - [031 — `Decimal.String` pierde el valor](031-decimal-string-value.md): integrado el 2027-01-01 (#137).
 - [030 — el prefijo más largo ante un corchete](030-prefix-before-bracket.md):
   cerrado e integrado el 2026-12-30 (#134); code review convergido en la ronda 2 (§10 y §11).

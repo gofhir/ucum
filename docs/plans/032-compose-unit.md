@@ -171,3 +171,7 @@ Sin defectos en el código; los cuatro hallazgos son de tests o de texto.
 ## 14. Code review, ronda 3 (Codex, 2027-01-01): converge
 
 Sin defectos en el código. Dos hallazgos bajos de documentación, corregidos: «A code above `MaxValueBits` is composed» no vale siempre, porque el resultado puede no poder escribirse por otro motivo; y el paquete ya no exporta «two interfaces».
+
+## 15. Corrección después de integrar (2027-01-01)
+
+`TestCodeWriterDoesNotJoinARefusedPart` fallaba al azar en CI: contaba asignaciones, y con `-race` `sync.Pool` descarta elementos al azar (en local, 7 de 20 corridas con `-race` y cobertura). Mide bytes: 1.000 corridas con las opciones de CI sin fallos, y K506 sigue muriendo. El código de producción no cambia.

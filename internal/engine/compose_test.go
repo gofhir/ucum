@@ -2,6 +2,7 @@ package engine
 
 import (
 	"errors"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -42,18 +43,19 @@ func TestCodeWriterChecksTheLengthBeforeKeepingAPart(t *testing.T) {
 }
 
 // The pieces of a refused part are not joined: that would copy a long spelling.
+// It measures bytes and not allocations, whose number varies under -race, where
+// sync.Pool drops items at random.
 func TestCodeWriterDoesNotJoinARefusedPart(t *testing.T) {
 	long := strings.Repeat("a", 1<<20)
-	refuse := func(pieces ...string) float64 {
-		return testing.AllocsPerRun(20, func() {
-			var w codeWriter
-			if w.add(false, pieces...) == nil {
-				t.Fatal("the part was kept")
-			}
-		})
+	var w codeWriter
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
+	err := w.add(false, "k", long, "2")
+	runtime.ReadMemStats(&after)
+	if !errors.Is(err, ucumerr.ErrCodeTooLong) {
+		t.Fatalf("got %v; want ErrCodeTooLong", err)
 	}
-	// A single piece has nothing to join.
-	if one, three := refuse(long), refuse("k", long, "2"); three > one {
-		t.Errorf("%v allocations with three pieces, %v with one", three, one)
+	if got := after.TotalAlloc - before.TotalAlloc; got >= uint64(len(long)) {
+		t.Errorf("refusing a part of %d bytes allocated %d", len(long), got)
 	}
 }
