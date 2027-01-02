@@ -1,5 +1,12 @@
 # Changelog
 
+## [4.7.1](https://github.com/gofhir/ucum/compare/v4.7.0...v4.7.1) (2027-01-02)
+
+
+### Bug Fixes
+
+* show sums with the decimal places of the coarsest addend ([b6beb9e](https://github.com/gofhir/ucum/commit/b6beb9ee615e09665de9945fa5708dd07f152e5d))
+
 ## [4.7.0](https://github.com/gofhir/ucum/compare/v4.6.7...v4.7.0) (2027-01-02)
 
 
